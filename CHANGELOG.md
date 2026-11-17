@@ -32,6 +32,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 ### Repository
 
 - Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN remains `UNTESTED` pending the required PR/live validation.
+- Refresh contributor guidance for committed test commands and current WebUI behavior; mark the original bootstrap plan as historical.
 
 ## v3.4.1 (2026-10-25)
 
