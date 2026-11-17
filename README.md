@@ -51,7 +51,7 @@ Custom settings use separate shared, UDP and TCP lists for each family, with the
 
 CLI Choice 7 accepts individual clients, ranges and comma-separated combinations, such as `1,3-5`. Disabling VPNMgr custom settings leaves the existing custom-options block in place. The existing removal of a stale `verify-x509-name` restriction during server changes still applies. There is no custom-options backup, restore or migration feature.
 
-WebUI Save reserves an apply request before submitting settings and shows separate results for all five clients. Saved settings, configuration apply and connection results are reported separately. A failed or unconfirmed apply preserves the form; **Continue checking** follows the same request, and **Reload saved settings** explicitly reloads the page. Save stays disabled until complete settings and a valid runtime response have loaded.
+WebUI Save reserves an apply request before submitting settings and shows separate results for all five clients. Saved settings, configuration apply and connection results are reported separately, including clients verified and then restored to stopped. A failed or unconfirmed apply preserves the form. **Continue checking** follows the same request and asks the backend to expire an unused reservation after its deadline, without resubmitting settings or cancelling running work. **Reload saved settings** explicitly reloads the page. Save stays disabled until complete settings and a valid runtime response have loaded. An unchanged saved location missing from the current catalogue retains its ID; choosing another provider, country or city does not reuse that old ID.
 
 ## Repository layout
 

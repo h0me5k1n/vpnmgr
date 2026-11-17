@@ -1068,8 +1068,33 @@ Runtime_Status(){
 }
 Runtime_Release(){
 	[ "$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)" = "$_apply_id" ] || return 1
-	rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/ready"
+	rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id"
 	rmdir "$VPNMGR_RUNTIME_DIR/apply.lock"
+}
+Runtime_Recover(){
+(
+	Runtime_ValidID "$1" && Runtime_Init || return 1
+	_apply_id="$1"
+	[ "$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)" = "$_apply_id" ] || return 0
+	_rr_ready="$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id"
+	_rr_stamp="$(cat "$_rr_ready" 2>/dev/null)"
+	case "$_rr_stamp" in ''|*[!0-9]*) return 0 ;; esac
+	[ $(($(date +%s) - _rr_stamp)) -ge 60 ] || return 0
+	_rr_claim="$VPNMGR_RUNTIME_DIR/apply.lock/expired.$_apply_id.$$"
+	# Request-specific tokens prevent an old process claiming a newer lock.
+	# This rename competes atomically with Apply; running work is never expired.
+	mv "$_rr_ready" "$_rr_claim" 2>/dev/null || return 0
+	_apply_state=failed; _apply_message=expired; _apply_merged=false
+	for _apply_init in 1 2 3 4 5; do eval "_apply_status_$_apply_init=pending; _apply_connection_$_apply_init=unknown"; done
+	if ! Runtime_Status; then
+		# Retain a recoverable reservation when publication fails; never tell the
+		# browser to unlock its form without an authoritative terminal result.
+		mv "$_rr_claim" "$_rr_ready" 2>/dev/null || :
+		return 1
+	fi
+	rm -f "$_rr_claim" || return 1
+	Runtime_Release
+)
 }
 Runtime_Prepare(){
 	Runtime_ValidID "$1" && Runtime_Init || return 1
@@ -1078,26 +1103,11 @@ Runtime_Prepare(){
 	# Never overwrite the state of a repeated request, including completed work.
 	[ ! -f "$VPNMGR_RUNTIME_DIR/apply_${_apply_id}.json" ] || return 0
 	if ! mkdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null; then
-		_rt_ready="$VPNMGR_RUNTIME_DIR/apply.lock/ready"
-		_rt_stamp="$(cat "$_rt_ready" 2>/dev/null)"
-		case "$_rt_stamp" in ''|*[!0-9]*) ;; *)
-			_rt_now="$(date +%s)"
-			if [ $((_rt_now - _rt_stamp)) -ge 60 ]; then
-				# Rename claims the expired reservation; a worker first removes ready.
-				if mv "$_rt_ready" "$VPNMGR_RUNTIME_DIR/apply.lock/expired.$$" 2>/dev/null; then
-					_rt_expired_id="$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)"
-					if Runtime_ValidID "$_rt_expired_id"; then
-						_rt_new_id="$_apply_id"; _apply_id="$_rt_expired_id"; _apply_state=superseded; _apply_message=expired; Runtime_Status || { rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/expired.$$"; rmdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null || :; return 1; }
-						_apply_id="$_rt_new_id"; _apply_state=busy; _apply_message=busy
-					fi
-					rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/expired.$$"
-					rmdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null || :
-				fi
-			fi ;;
-		esac
+		_rt_expired_id="$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)"
+		if Runtime_ValidID "$_rt_expired_id"; then Runtime_Recover "$_rt_expired_id" || return 1; fi
 		mkdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null || { Runtime_Status; return $?; }
 	fi
-	(umask 077; printf '%s\n' "$_apply_id" > "$VPNMGR_RUNTIME_DIR/apply.lock/owner" && date +%s > "$VPNMGR_RUNTIME_DIR/apply.lock/ready") || { Runtime_Release; return 1; }
+	(umask 077; printf '%s\n' "$_apply_id" > "$VPNMGR_RUNTIME_DIR/apply.lock/owner" && date +%s > "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id") || { Runtime_Release; return 1; }
 	_apply_state=ready; _apply_message=ready
 	Runtime_Status || { Runtime_Release; return 1; }
 }
@@ -1142,7 +1152,7 @@ Runtime_Apply(){
 	trap 'Runtime_Apply_Cleanup' EXIT
 	trap 'exit 1' HUP INT TERM
 	# Atomic claim competes with expiry and duplicate event execution.
-	mv "$VPNMGR_RUNTIME_DIR/apply.lock/ready" "$VPNMGR_RUNTIME_DIR/apply.lock/running.$$" 2>/dev/null || return 0
+	mv "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id" "$VPNMGR_RUNTIME_DIR/apply.lock/running.$_apply_id.$$" 2>/dev/null || return 0
 	_apply_state=running; _apply_message=running
 	Runtime_Status || { _apply_message=status_failed; return 1; }
 	if ! (umask 077; cp "${VPNMGR_SETTINGS_FILE:-/jffs/addons/custom_settings.txt}" "$_apply_snapshot"); then
@@ -1180,7 +1190,7 @@ Runtime_Apply(){
 )
 }
 Runtime_Apply_Cleanup(){
-	[ -f "$VPNMGR_RUNTIME_DIR/apply.lock/running.$$" ] || return 0
+	[ -f "$VPNMGR_RUNTIME_DIR/apply.lock/running.$_apply_id.$$" ] || return 0
 	rm -f "$_apply_snapshot" "$VPNMGR_PRIVATE_DIR/merge.$$" "$VPNMGR_PRIVATE_DIR/config.$$" "$VPNMGR_PRIVATE_DIR/config.$$.next"
 	if [ "$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)" = "$_apply_id" ]; then
 		if [ "$_apply_terminal" != true ]; then
@@ -1188,7 +1198,7 @@ Runtime_Apply_Cleanup(){
 			[ "$_apply_message" = status_failed ] || _apply_message=interrupted
 			Runtime_Status || :
 		fi
-		rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/running.$$"
+		rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/running.$_apply_id.$$"
 		Runtime_Release || :
 	fi
 }
@@ -1780,7 +1790,10 @@ UpdateVPNConfig(){
 
 	if [ "$PRIOR_CONN_STATE" != "2" ] && nvram get vpn_clientx_eas | grep -q "$VPN_NO" && [ "$(getConnectState "$VPN_NO")" = "2" ]; then
 		Print_Output true "VPN client $VPN_NO was not connected before configuration - stopping it again to restore that state" "$WARN"
+		VPNMGR_UPDATE_CONNECTION=unknown
 		service stop_vpnclient"$VPN_NO" >/dev/null 2>&1 || return 1
+		[ "$(getConnectState "$VPN_NO")" = 0 ] || return 1
+		VPNMGR_UPDATE_CONNECTION=verified_stopped
 	fi
 
 	[ "$VPNMGR_UPDATE_CONNECTION" != failed ] || return 1
@@ -3312,6 +3325,7 @@ case "$1" in
 			case "$3" in
 				"${SCRIPT_NAME}runtime_"*) Runtime_Detect "${3#${SCRIPT_NAME}runtime_}"; exit $? ;;
 				"${SCRIPT_NAME}prepare_"*) Runtime_Prepare "${3#${SCRIPT_NAME}prepare_}"; exit $? ;;
+				"${SCRIPT_NAME}recover_"*) Runtime_Recover "${3#${SCRIPT_NAME}recover_}"; exit $? ;;
 				"${SCRIPT_NAME}apply_"*) Runtime_Apply "${3#${SCRIPT_NAME}apply_}"; exit $? ;;
 			esac
 		fi
