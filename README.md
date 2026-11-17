@@ -36,7 +36,7 @@ If that doesn't work (script not yet on `$PATH`):
 
 | Provider | Status |
 |----------|--------|
-| **NordVPN** | Untested — the profile changes below await live account and router validation |
+| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8 |
 | **Private Internet Access (PIA)** | API tested — needs verification on a live account |
 | **Surfshark** | API tested — needs verification on a live account |
 | **WeVPN** | Deprecated — WeVPN is no longer operational |
@@ -65,7 +65,7 @@ vpnmgr/
 │   ├── jquery.js               # jQuery v3.5.1
 │   └── detect.js               # LAN detection helper
 ├── providers/                  # Provider sub-scripts
-│   ├── provider_nordvpn.sh     # NordVPN — untested profile rework
+│   ├── provider_nordvpn.sh     # NordVPN — active
 │   ├── provider_pia.sh         # PIA — API tested
 │   ├── provider_surfshark.sh   # Surfshark — API tested
 │   ├── provider_wevpn.sh       # WeVPN — deprecated
@@ -104,6 +104,8 @@ vpnmgr develop   # reinstalls from develop
 Each command is a one-off reinstall from that branch. The installed script still checks `main` for updates, so run `vpnmgr develop` again to pick up later changes on `develop`.
 
 After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.4.1 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
+
+NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. Native OpenVPN versions below 2.6, exact 2.6, and other router models remain unverified.
 
 ### Testing a provider locally
 
