@@ -260,7 +260,7 @@ The bump happens once per release, on `develop`, before the PR from `develop` in
 
 ### Testing changes
 
-Two test scripts exist:
+Use the committed checks appropriate to the changed behavior:
 
 ```sh
 # CI smoke test — validates all provider contracts, sourcing, and function presence.
@@ -273,7 +273,14 @@ bash scripts/provider-test.sh nordvpn
 bash scripts/provider-test.sh pia
 ```
 
-The core script itself has no dedicated unit test harness. For `vpnmgr.sh` changes:
-- Use `Print_Output` liberally for debug tracing during development
-- Check syntax with `sh -n vpnmgr.sh` (or `shellcheck -s sh vpnmgr.sh` for full analysis)
-- Test on router via SCP: `scp vpnmgr.sh admin@router:/jffs/scripts/vpnmgr`
+Offline fixtures cover runtime detection, presets/Choice 7, profile validation,
+backend requests and banner rendering:
+`scripts/openvpn-runtime-test.sh`, `openvpn-presets-test.sh`,
+`api-profile-test.sh`, `webui-backend-test.sh` and `banner-test.sh`. Run them with `sh`; CI also runs
+them under BusyBox ash. The banner's `--busybox` mode requires BusyBox.
+
+Check shell syntax/lint and use the committed JavaScript/browser checks described
+in [webui.md](webui.md) for UI changes. These fixtures do not prove native router
+configuration, real-account authentication or tunnel traffic. Live installation,
+settings changes, file copies and restarts require the operator's explicit scope;
+record the installed/served revision separately from local or simulated results.
