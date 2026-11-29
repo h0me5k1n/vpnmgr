@@ -23,6 +23,26 @@ CancelScheduleVPN(){ :; }
 UpdateVPNConfig(){ printf '%s\n' "$2" >> "$TEST_DIR/calls"; VPNMGR_UPDATE_CONNECTION=not_requested; [ "$2" != 2 ]; }
 fail(){ printf 'FAIL: %s\n' "$1" >&2; exit 1; }
 contains(){ grep -Fq "$2" "$1" || fail "$3"; }
+(
+	# Rebuild the served list on a former test installation.
+	SCRIPT_DIR="$TEST_DIR/addon"; PROVIDERS_DIR="$SCRIPT_DIR/providers"
+	SCRIPT_WEB_DIR="$TEST_DIR/web"; SCRIPT_WWW_DIR="$SCRIPT_DIR/www"
+	mkdir -p "$PROVIDERS_DIR" "$SCRIPT_WEB_DIR" "$SCRIPT_WWW_DIR"
+	: > "$SCRIPT_DIR/vpnmgr_www.js"
+	printf 'nordvpn\n' > "$SCRIPT_DIR/.test_providers"
+	export VPNMGR_TEST_PROVIDERS=nordvpn
+	sed -n '/^Create_Symlinks(){/,/^}/p' "$ROOT/vpnmgr.sh" > "$TEST_DIR/symlinks"
+	. "$TEST_DIR/symlinks"
+	for status in UNTESTED API_TESTED ACTIVE; do
+		printf '# Display: NordVPN\n# Status: %s\n' "$status" > "$PROVIDERS_DIR/provider_nordvpn.sh"
+		Create_Symlinks
+		if [ "$status" = ACTIVE ]; then
+			[ "$(cat "$SCRIPT_WEB_DIR/providers.htm")" = 'nordvpn|NordVPN' ] && [ -L "$SCRIPT_WEB_DIR/nordvpn_countrydata.htm" ] || fail 'active provider missing'
+		else
+			[ ! -s "$SCRIPT_WEB_DIR/providers.htm" ] && [ ! -L "$SCRIPT_WEB_DIR/nordvpn_countrydata.htm" ] || fail "exposed $status provider"
+		fi
+	done
+)
 printf '#!/bin/sh\nprintf "OpenVPN 2.6.9 vendor\\n"\n' > "$TEST_DIR/openvpn"; chmod +x "$TEST_DIR/openvpn"
 Runtime_Detect 8
 contains "$VPNMGR_RUNTIME_DIR/detection_8.json" '"family":"modern","status":"detected"' 'known runtime'

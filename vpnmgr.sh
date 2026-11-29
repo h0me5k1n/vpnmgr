@@ -1248,9 +1248,7 @@ Create_Symlinks(){
 	done
 	ln -s "$SCRIPT_DIR/providers_list" "$SCRIPT_WEB_DIR/providers.htm" 2>/dev/null
 
-	cp -f "$SCRIPT_DIR/vpnmgr_www.js" "$SCRIPT_WEB_DIR/vpnmgr_www.js" 2>/dev/null
-
-	Runtime_Init && ln -s "$VPNMGR_RUNTIME_DIR" "$SCRIPT_WEB_DIR/runtime" 2>/dev/null
+	cp -f "$SCRIPT_DIR/vpnmgr_www.js" "$SCRIPT_WEB_DIR/vpnmgr_www.js" 2>/dev/null || return 1
 
 	ln -s /tmp/detect_vpnmgr.js "$SCRIPT_WEB_DIR/detect_vpnmgr.js" 2>/dev/null
 	ln -s /tmp/vpnmgrserverloads "$SCRIPT_WEB_DIR/vpnmgrserverloads.js" 2>/dev/null
@@ -1258,6 +1256,7 @@ Create_Symlinks(){
 	if [ ! -d "$SCRIPT_WEB_DIR/www" ]; then
 		ln -s "$SCRIPT_WWW_DIR" "$SCRIPT_WEB_DIR/www" 2>/dev/null
 	fi
+	Runtime_Init && ln -s "$VPNMGR_RUNTIME_DIR" "$SCRIPT_WEB_DIR/runtime" 2>/dev/null
 }
 
 Install_Providers(){
@@ -3140,6 +3139,7 @@ Menu_Install(){
 	Update_File web-assets
 	Update_Addon_Files "$SCRIPT_VERSION"
 	Refresh_Provider_Cache
+	Create_Symlinks || return 1
 
 	Set_Version_Custom_Settings local "$SCRIPT_VERSION"
 	Set_Version_Custom_Settings server "$SCRIPT_VERSION"
@@ -3338,7 +3338,9 @@ case "$1" in
 	install)
 		Check_Lock
 		Menu_Install
-		exit 0
+		_install_rc=$?
+		Clear_Lock
+		exit "$_install_rc"
 	;;
 	updatevpn)
 		NTP_Ready

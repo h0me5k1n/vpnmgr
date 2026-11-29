@@ -649,7 +649,7 @@ assert_eq "Record_Install_Source: develop install recorded for the CLI header" \
 assert_eq "Record_Install_Source: develop install recorded for the WebUI" \
     "vpnmgr_version_source develop@0123456" "$(grep '^vpnmgr_version_source ' "$_IS_SETTINGS")"
 assert_eq "Record_Install_Source: other settings untouched" \
-    "2" "$(grep -c '^vpnmgr_version_local v9.9.9$\|^other_addon_setting 1$' "$_IS_SETTINGS")"
+    "2" "$(grep -Ec '^vpnmgr_version_local v9.9.9$|^other_addon_setting 1$' "$_IS_SETTINGS")"
 
 # The WebUI settings merge skips keys containing "version"; the source key
 # must be one of them or it would be merged into the config and deleted.
