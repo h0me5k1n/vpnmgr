@@ -201,41 +201,34 @@ Refresh_VPN_Client() {
 
 ### Self-Update Flow
 
-```sh
-SCRIPT_REPO="https://raw.githubusercontent.com/h0me5k1n/vpnmgr/master"
-SCRIPT_NAME="vpnmgr"
+Use the existing source-selection functions rather than constructing another
+download URL. `Pin_Script_Repo` resolves the selected repository and branch to
+one revision. `Bootstrap_Install` verifies or refetches the main script before
+installation; providers and WebUI assets use the selected source. Ordinary API
+failures retain the historical branch fallback and mark its revision unknown.
 
-Update_Check() {
-    local localver serverver
+`Update_Check` compares a downloaded candidate's version, content and source
+identity. `.install_revision` identifies the installed script source;
+`.files_source` is written last only after asset publication succeeds. Downloads
+are staged before publication and a failed refresh remains retryable. Startup,
+`setversion` and `postupdate` warn and continue on repair failure, skipping publication of WebUI links for the failed repair. Preserve source metadata on re-execution and
+the normal branch-switching commands.
 
-    localver=$(grep "SCRIPT_VERSION=" "/jffs/scripts/$SCRIPT_NAME" \
-        | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')
-
-    # Integrity check — verify we're downloading from the right repo
-    /usr/sbin/curl -fsL --retry 3 "$SCRIPT_REPO/$SCRIPT_NAME.sh" \
-        | grep -qF "h0me5k1n" || {
-        Print_Output true "404 error detected - stopping update" "$ERR"
-        return 1
-    }
-
-    serverver=$(/usr/sbin/curl -fsL --retry 3 "$SCRIPT_REPO/$SCRIPT_NAME.sh" \
-        | grep "SCRIPT_VERSION=" \
-        | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')
-
-    # Compare and update...
-}
-```
+For installer and updater changes, run `sh scripts/source-download-test.sh` and
+`sh scripts/install-source-test.sh`. These offline fixtures cover source selection,
+bootstrap, asset refresh, re-entry and failure handling; CI also runs them under
+BusyBox ash. On macOS, use GNU-compatible `sed` on the process `PATH`.
 
 ## Version Bumping (REQUIRED)
 
 `SCRIPT_VERSION` is defined at the top of `vpnmgr.sh` (`readonly SCRIPT_VERSION="vX.Y.Z"`).
 
-**Bump it whenever you change:**
+**These files count as router-delivered changes for release versioning:**
 - `vpnmgr.sh` itself
 - Any `providers/provider_*.sh` file
 - `vpnmgr_www.asp`, `vpnmgr_www.js`, or anything under `www/`
 
-Routers only see an update when `SCRIPT_VERSION` (or the md5 of `vpnmgr.sh`) changes, so a change to any other delivered file without a bump never reaches existing installs.
+Pinned-source installs and updates can refresh changed assets even when `SCRIPT_VERSION` is unchanged. That mechanism does not replace release versioning.
 
 The bump happens once per release, on `develop`, before the PR from `develop` into `main`, together with renaming `## Unreleased` in `CHANGELOG.md` to the new version (see `CLAUDE.md`, Branch workflow). CI enforces it there: the `version-bump` job in `.github/workflows/ci.yml` will fail a PR into `main` if router-delivered files changed but the version didn't. Follow semver:
 
@@ -260,7 +253,7 @@ The bump happens once per release, on `develop`, before the PR from `develop` in
 
 ### Testing changes
 
-Two test scripts exist:
+Use the committed checks appropriate to the changed behavior:
 
 ```sh
 # CI smoke test — validates all provider contracts, sourcing, and function presence.

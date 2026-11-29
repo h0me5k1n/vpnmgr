@@ -11,6 +11,13 @@ there). At release it is renamed to the version and date. Never leave an
 empty "## Unreleased" heading; the smoke test rejects one.
 -->
 
+## Unreleased
+
+### Fixed
+
+- Verify the selected install script and refresh dependencies from its recorded source revision. Retry failed repairs on the next open while keeping the CLI available.
+- Stage update scripts and dependency downloads before replacing working files. Keep the ordinary branch fallback when GitHub's API is unavailable.
+
 ## v3.4.1 (2026-10-25)
 
 ### Fixed
