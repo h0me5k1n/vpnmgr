@@ -78,7 +78,7 @@ vpnmgr/
 Replace `<branch>` with the branch name:
 
 ```sh
-/usr/sbin/curl --retry 3 "https://raw.githubusercontent.com/h0me5k1n/vpnmgr/<branch>/vpnmgr.sh" -o "/jffs/scripts/vpnmgr" && chmod 0755 /jffs/scripts/vpnmgr && /jffs/scripts/vpnmgr install
+/usr/sbin/curl -fsL --retry 3 "https://raw.githubusercontent.com/h0me5k1n/vpnmgr/<branch>/vpnmgr.sh" -o "/jffs/scripts/vpnmgr" && chmod 0755 /jffs/scripts/vpnmgr && /jffs/scripts/vpnmgr install
 ```
 
 The installer verifies its script and downloads its assets from the same revision. A build with a branch override follows that branch. An ordinary build defaults to `main`; use `vpnmgr develop` to install the upstream development revision. If GitHub's API is unavailable, an ordinary installation retains the branch fallback and records its revision as unknown. A later update can record an exact revision again. Asset repairs use the installed revision, download all dependencies before publishing them, and retry on the next open if a download fails. If the installed revision cannot be verified, the menu remains available and `vpnmgr forceupdate` can refresh the installation.
