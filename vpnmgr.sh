@@ -1568,7 +1568,8 @@ UpdateVPNConfig(){
 	[ -z "$CLIENT_CA" ] && Print_Output true "Error determing VPN server Certificate Authority certificate" "$ERR" && return 1
 	if [ "$VPN_PROVIDER_LC" = nordvpn ] && [ "$(grep "vpn${VPN_NO}_customsettings" "$SCRIPT_CONF" | cut -f2 -d"=")" != true ]; then
 		# Merlin has no native server-role verification field. Keep the user's
-		# custom block intact; reject a profile it cannot safely represent.
+		# custom block intact: warn when it lacks server-role verification, but
+		# only reject options that would stop the selected profile connecting.
 		if Firmware_Build_Before 386.3; then
 			if [ "$(/bin/uname -m)" = aarch64 ]; then
 				VPN_EXISTING_CUSTOM="$(printf '%s' "$(nvram get vpn_client"$VPN_NO"_cust2)$(nvram get vpn_client"$VPN_NO"_cust21)$(nvram get vpn_client"$VPN_NO"_cust22)" | openssl base64 -d -A)"
@@ -1580,10 +1581,9 @@ UpdateVPNConfig(){
 		else
 			VPN_EXISTING_CUSTOM="$(cat /jffs/openvpn/vpn_client"$VPN_NO"_custom3 2>/dev/null)"
 		fi
-		printf '%s\n' "$VPN_EXISTING_CUSTOM" | grep -Eq '^[[:space:]]*remote-cert-tls[[:space:]]+server([[:space:]]|$)' || {
-			Print_Output true "VPN client $VPN_NO needs remote-cert-tls server in its user-managed custom options" "$ERR"
-			return 1
-		}
+		if ! printf '%s\n' "$VPN_EXISTING_CUSTOM" | grep -Eq '^[[:space:]]*remote-cert-tls[[:space:]]+server([[:space:]]|$)'; then
+			Print_Output true "VPN client $VPN_NO custom options lack remote-cert-tls server; add it, or enable vpnmgr custom settings, to verify the server role" "$WARN"
+		fi
 		if [ "$VPN_HMAC" = 3 ] && printf '%s\n' "$VPN_EXISTING_CUSTOM" | grep -Eq '^[[:space:]]*(tls-auth|tls-crypt|key-direction|cipher|auth)[[:space:]]|^[[:space:]]*tls-version-min[[:space:]]+1\.[01]([[:space:]]|$)'; then
 			Print_Output true "VPN client $VPN_NO has custom TLS/cipher options incompatible with the selected tls-crypt profile" "$ERR"
 			return 1

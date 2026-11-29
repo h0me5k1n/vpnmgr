@@ -157,12 +157,16 @@ tls-version-min 1.2
     # shellcheck disable=SC2034
     FW_TEST_CUST2="$(printf '%s' "$(cat "$_FW_TEST_DIR/imported-options")" | openssl base64 -A)"
     if [[ "$profile" == modern_missingtrust ]]; then
+        # A user-managed block without server-role verification is kept as is.
         printf 'auth-nocache\n' > "$_FW_TEST_DIR/openvpn/vpn_client1_custom3"
+        cp "$_FW_TEST_DIR/openvpn/vpn_client1_custom3" "$_FW_TEST_DIR/imported-options"
+        Print_Output() { printf '%s\n' "$2" >> "$_FW_TEST_DIR/output.log"; }
+        : > "$_FW_TEST_DIR/output.log"
     elif [[ "$profile" == modern_conflict ]]; then
         printf 'remote-cert-tls server\nkey-direction 1\n' > "$_FW_TEST_DIR/openvpn/vpn_client1_custom3"
     fi
 
-    if [[ "$profile" == *badkey || "$profile" == *badca || "$profile" == *badport || "$profile" == *badproto || "$profile" == *downloadfail || "$profile" == *missingtrust || "$profile" == *conflict || "$profile" == *legacyclient ]]; then
+    if [[ "$profile" == *badkey || "$profile" == *badca || "$profile" == *badport || "$profile" == *badproto || "$profile" == *downloadfail || "$profile" == *conflict || "$profile" == *legacyclient ]]; then
         cp "$_FW_TEST_DIR/openvpn/vpn_client1_custom3" "$_FW_TEST_DIR/before-options"
         if UpdateVPNConfig unattended 1 2; then die "$label accepted a rejected profile"; fi
         [[ ! -s "$FW_TEST_NVRAM_LOG" ]] || die "$label wrote NVRAM before preflight"
@@ -172,9 +176,12 @@ tls-version-min 1.2
         return 0
     fi
 
-    UpdateVPNConfig unattended 1 2
+    UpdateVPNConfig unattended 1 2 || die "$label update failed"
+    if [[ "$profile" == modern_missingtrust ]]; then
+        grep -q 'lack remote-cert-tls server' "$_FW_TEST_DIR/output.log" || die "$label did not warn about missing server verification"
+    fi
 
-    if [[ "$profile" == modern || "$profile" == modern_crlf ]]; then
+    if [[ "$profile" == modern || "$profile" == modern_crlf || "$profile" == modern_missingtrust ]]; then
         grep -qx 'vpn_client1_hmac=3' "$FW_TEST_NVRAM_LOG" || die "$label wrong TLS mode"
         grep -qx 'vpn_client1_ncp_ciphers=' "$FW_TEST_NVRAM_LOG" || die "$label overrode modern cipher defaults"
         grep -qx 'vpn_client1_cipher=default' "$FW_TEST_NVRAM_LOG" || die "$label retained stale cipher"
@@ -244,7 +251,7 @@ run_case 'modern incomplete CA rejected before writes' 3.0.0.6 102.9 none 0 file
 run_case 'legacy malformed port rejected before writes' 3.0.0.4 388.12 none 0 file true nopin legacy_badport
 run_case 'legacy protocol mismatch rejected before writes' 3.0.0.4 388.12 none 0 file true nopin legacy_badproto
 run_case 'modern download failure rejected before writes' 3.0.0.6 102.9 none 0 file true nopin modern_downloadfail
-run_case 'modern missing server verification rejected before writes' 3.0.0.6 102.9 none 0 file false nopin modern_missingtrust
+run_case 'modern missing server verification warns and keeps user options' 3.0.0.6 102.9 none 0 file false nopin modern_missingtrust
 run_case 'modern conflicting custom TLS rejected before writes' 3.0.0.6 102.9 none 0 file false nopin modern_conflict
 run_case 'modern profile rejected for legacy detected client' 3.0.0.6 102.9 none 0 file true nopin modern_legacyclient
 run_case 'modern CRLF UDP managed' 3.0.0.6 102.9 none 0 file true nopin modern_crlf UDP
