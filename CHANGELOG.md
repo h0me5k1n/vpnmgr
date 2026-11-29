@@ -26,7 +26,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 - Restore the managed VPN client list and current custom-setting states before Choice 7's batch-selection prompt.
 - Size the CLI banner to fit the version, router model and development source label, using padding compatible with the router's BusyBox awk and keeping its borders aligned for long branch names.
 - Recover a lost WebUI settings POST by expiring only its unused reservation, preserving edits and late/running request correlation without resubmitting settings. Report clients restored to stopped accurately and retain unavailable location IDs only for unchanged selections.
-- Preflight NordVPN CA and control-channel key material before updating active client state. Handle legacy `tls-auth` and modern `tls-crypt`, normalize CRLF profiles and preserve existing certificate verification.
+- Preflight NordVPN CA and control-channel key material before updating active client state. Handle legacy `tls-auth` and modern `tls-crypt`, normalize CRLF profiles and preserve existing certificate verification. With vpnmgr custom settings off, warn rather than refuse the update when the user's custom options lack `remote-cert-tls server`.
 - Reject incomplete WebUI settings, preserve unavailable configured providers and rebuild a fresh scalar payload for each Save.
 
 ### Repository

@@ -238,6 +238,14 @@ SERVICE_FAIL=start_vpnclient1
 if RestartVPNClient 1; then fail 'restart start failure masked'; fi
 SERVICE_FAIL=none
 RestartVPNClient 1 || fail 'restart success'
+# A failed findutils install must still start the already-stopped client.
+rm -f "$TEST_DIR/xargs" "$TEST_DIR/service-calls"
+opkg(){ return 1; }
+service(){ printf '%s\n' "$1" >> "$TEST_DIR/service-calls"; }
+RestartVPNClient 1 || fail 'restart failed after an opkg failure'
+[ "$(cat "$TEST_DIR/service-calls")" = "$(printf 'stop_vpnclient1\nstart_vpnclient1')" ] || fail 'opkg failure skipped the client start'
+unset -f opkg
+service(){ [ "$SERVICE_FAIL" != "$1" ]; }
 # Exercise real update return paths with a minimal provider and no waits/network.
 for fn in Default_VPN_Data_Ciphers Normalize_OVPN_Profile UpdateVPNConfig; do
 	sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
