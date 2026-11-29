@@ -1818,8 +1818,10 @@ RestartVPNClient(){
 	sleep 5
 	if [ ! -f /opt/bin/xargs ]; then
 		Print_Output true "Installing findutils from Entware"
-		opkg update || return 1
-		opkg install findutils || return 1
+		# The client is already stopped: an opkg failure must not skip the start.
+		if ! opkg update || ! opkg install findutils; then
+			Print_Output true "Could not install findutils from Entware; restarting VPN client $1 anyway" "$WARN"
+		fi
 	fi
 	ps | grep -v grep | grep -i "openvpn" | grep "client$1" | awk '{print $1}' | xargs kill -9 >/dev/null 2>&1
 	service start_vpnclient"$1" >/dev/null 2>&1 || return 1
