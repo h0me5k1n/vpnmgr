@@ -14,7 +14,7 @@ for fn in Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Sourc
  Load_Installed_Source Resolve_Installed_Source \
  Select_Install_Source Bootstrap_Install Record_Install_Source Download_File Download_Asset \
  Update_File Install_Providers Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version \
- Create_Dirs Create_Symlinks Menu_Install; do
+ Create_Dirs Runtime_Init Create_Symlinks Menu_Install; do
  sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
 done | sed 's|/usr/sbin/curl|fixture_curl|g;s|/jffs/scripts|$DIRECT_TEST_ROOT/scripts|g;s|/tmp/menuTree.js|$DIRECT_TEST_ROOT/menuTree.js|g' > "$DIRECT_FIXTURES/functions"
 cat > "$DIRECT_FIXTURES/prefix" <<'SCRIPT'
@@ -32,6 +32,7 @@ SCRIPT_DIR="$DIRECT_TEST_ROOT/addon"; SCRIPT_CONF="$SCRIPT_DIR/config"
 SCRIPT_WWW_DIR="$SCRIPT_DIR/www"; PROVIDERS_DIR="$SCRIPT_DIR/providers"
 OVPN_ARCHIVE_DIR="$SCRIPT_DIR/ovpn"
 SCRIPT_WEB_DIR="$DIRECT_TEST_ROOT/web"; SCRIPT_WEBPAGE_DIR="$DIRECT_TEST_ROOT/pages"
+VPNMGR_RUNTIME_DIR="$DIRECT_TEST_ROOT/runtime"
 SCRIPT_SOURCE_FILE="$SCRIPT_DIR/.install_source"; SCRIPT_SOURCE_REVISION_FILE="$SCRIPT_DIR/.install_revision"
 SCRIPT_FILES_SOURCE="$SCRIPT_DIR/.files_source"; SCRIPT_FILES_VERSION="$SCRIPT_DIR/.files_version"
 PASS=; WARN=; ERR=; CRIT=; BOLD=; CLEARFORMAT=
@@ -116,6 +117,7 @@ eq 'asset provenance' "fixture-owner/vpnmgr|topic/fixture|$SHA_B" "$(cat "$DIREC
 [ ! -s "$DIRECT_TEST_ROOT/addon/providers_list" ] || fail 'test install exposed an untested provider'
 grep -qx '# Status: UNTESTED' "$DIRECT_TEST_ROOT/addon/providers/provider_nordvpn.sh" || fail 'provider status promoted'
 cmp -s "$DIRECT_TEST_ROOT/addon/vpnmgr_www.js" "$DIRECT_TEST_ROOT/web/vpnmgr_www.js" || fail 'served JS differs'
+eq 'WebUI runtime link' "$DIRECT_TEST_ROOT/runtime" "$(readlink "$DIRECT_TEST_ROOT/web/runtime")"
 cmp -s "$DIRECT_TEST_ROOT/addon/vpnmgr_www.asp" "$DIRECT_TEST_ROOT/pages/user1.asp" || fail 'served ASP differs'
 # Equal main bytes do not require another exec, and still need no internal vars.
 export DIRECT_BRANCH_BODY=B

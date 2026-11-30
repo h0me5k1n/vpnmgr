@@ -17,7 +17,7 @@ mkdir -p "$TEST_DIR/addon/www" "$TEST_DIR/addon/providers" "$TEST_DIR/web" "$TES
 for fn in Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity Load_Installed_Source \
 	Resolve_Installed_Source Select_Install_Source Bootstrap_Install \
 	Record_Install_Source Download_File Download_Asset Update_File Install_Providers \
-	Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version Create_Dirs Create_Symlinks Menu_Install; do
+	Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version Create_Dirs Runtime_Init Create_Symlinks Menu_Install; do
 	sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
 done | sed "s|/usr/sbin/curl|fixture_curl|g;s|/jffs/scripts|$TEST_DIR/scripts|g;s|/tmp/menuTree.js|\"$TEST_DIR/menuTree.js\"|g" > "$TEST_DIR/functions"
 . "$TEST_DIR/functions"
@@ -26,6 +26,7 @@ SCRIPT_REPOSITORY=fixture-owner/vpnmgr; SCRIPT_BRANCH=main; SCRIPT_BRANCH_OVERRI
 SCRIPT_REVISION=""; SCRIPT_SOURCE=""; SCRIPT_UPDATE_READY=false
 SCRIPT_DIR="$TEST_DIR/addon"; SCRIPT_WWW_DIR="$SCRIPT_DIR/www"; PROVIDERS_DIR="$SCRIPT_DIR/providers"
 SCRIPT_WEB_DIR="$TEST_DIR/web"; SCRIPT_WEBPAGE_DIR="$TEST_DIR/web"
+VPNMGR_RUNTIME_DIR="$TEST_DIR/runtime"
 SCRIPT_SOURCE_FILE="$SCRIPT_DIR/.install_source"; SCRIPT_SOURCE_REVISION_FILE="$SCRIPT_DIR/.install_revision"
 SCRIPT_FILES_SOURCE="$SCRIPT_DIR/.files_source"; SCRIPT_FILES_VERSION="$SCRIPT_DIR/.files_version"
 
@@ -229,6 +230,7 @@ done
 	( set +e; set -- install; . "$TEST_DIR/install-dispatch" ) || fail 'failed fresh install cannot retry'
 	[ -f "$SCRIPT_DIR/vpnmgr_www.js" ] || fail 'retry did not install JavaScript'
 	cmp -s "$SCRIPT_DIR/vpnmgr_www.js" "$SCRIPT_WEB_DIR/vpnmgr_www.js" || fail 'retry did not publish JavaScript'
+	eq 'retry publishes WebUI runtime link' "$VPNMGR_RUNTIME_DIR" "$(readlink "$SCRIPT_WEB_DIR/runtime")"
 	# Existing legacy providers without the ownership marker are still rejected.
 	SCRIPT_DIR="$TEST_DIR/legacy"; mkdir -p "$SCRIPT_DIR/providers"
 	if ( set +e; set -- install; . "$TEST_DIR/install-dispatch" ); then fail 'legacy install incorrectly adopted'; fi
