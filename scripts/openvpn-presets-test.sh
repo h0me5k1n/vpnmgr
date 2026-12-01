@@ -19,7 +19,7 @@ if [ "$TEST_OS" = "Darwin" ]; then
 fi
 
 for test_fn in Validate_Number ParseSlotSelection ListVPNClients SetVPNCustomSettings \
-	Write_VPNCustomOptions Toggle_VPN_Custom_Settings; do
+	Write_VPNCustomOptions Toggle_VPN_Custom_Settings Apply_Profile_Family; do
 	sed -n "/^${test_fn}(){/,/^}/p" "$REPO_ROOT/vpnmgr.sh"
 done | sed "s|/jffs/openvpn/|\"\$TEST_DIR\"/openvpn/|g" > "$TEST_DIR/functions.sh"
 . "$TEST_DIR/functions.sh"
@@ -163,6 +163,17 @@ state_is 4 true
 Toggle_VPN_Custom_Settings 4
 state_is 4 false
 cmp -s "$TEST_DIR/before-disable" "$TEST_DIR/openvpn/vpn_client4_custom3" || die 'disable changed options block'
+
+# A slot's profile family setting overrides the detected default in direct calls.
+printf 'vpn1_profilefamily=legacy\n' >> "$SCRIPT_CONF"
+SetVPNCustomSettings 1
+_options="$TEST_DIR/openvpn/vpn_client1_custom3"
+has 'mssfix 1450' "$_options" 'legacy override on modern runtime'
+has 'tun-mtu-extra 32' "$_options" 'legacy override on modern runtime'
+sed -i 's/^vpn1_profilefamily=.*$/vpn1_profilefamily=auto/' "$SCRIPT_CONF"
+SetVPNCustomSettings 1
+lacks 'mssfix 1450' "$_options" 'auto follows the detected family'
+sed -i '/^vpn1_profilefamily=/d' "$SCRIPT_CONF"
 
 # Choice 7 must show the eligible clients and their custom-setting states before
 # asking for a selection. Cancellation and invalid-input retry leave data alone.

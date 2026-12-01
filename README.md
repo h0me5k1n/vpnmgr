@@ -45,7 +45,13 @@ The provider file's `# Status:` header is authoritative. The WebUI lists only `A
 
 ## OpenVPN profiles and custom settings
 
-VPNMgr detects the router's built-in `/usr/sbin/openvpn` version. NordVPN uses legacy download URLs below OpenVPN 2.6 and the modern `_2.6` URLs on 2.6 and later. If detection fails, VPNMgr reports the unknown version and uses the legacy fallback. The WebUI displays this backend result; Save always uses a fresh backend detection.
+VPNMgr detects the router's built-in `/usr/sbin/openvpn` version. Each client has a profile family setting (CLI Choice 9, or "OpenVPN profile family" in the WebUI):
+
+- `auto` (default): legacy profiles below OpenVPN 2.7 and modern profiles from 2.7. If detection fails, VPNMgr reports the unknown version and uses legacy.
+- `legacy`: NordVPN's original download URLs (tls-auth) and the legacy custom settings.
+- `modern`: NordVPN's `_2.6` URLs (UDP 53 or TCP 80, tls-crypt) and the modern custom settings. Needs OpenVPN 2.6 or later; otherwise VPNMgr warns and uses legacy.
+
+`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
 
 Custom settings use separate shared, UDP and TCP lists for each family, with the selected client's provider, protocol, mute and debug settings. Legacy NordVPN keeps its MTU settings and UDP `mssfix`; modern profiles use OpenVPN's defaults for those options. `persist-key` is omitted on 2.7 and later. UDP-only options are excluded from TCP. `fast-io` is omitted because VPNMgr cannot establish that the router has no effective traffic shaping.
 
