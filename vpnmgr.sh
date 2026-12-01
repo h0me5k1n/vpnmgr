@@ -114,12 +114,15 @@ Firmware_Build_Before(){
 Parse_OpenVPN_Version(){
 	# A missing patch is zero; vendor/prerelease suffixes do not affect the
 	# numeric family. Reject malformed tokens instead of coercing them to zero.
+	# The family is the automatic default: modern from 2.7. Modern profiles
+	# work on 2.6 but stalled long-lived connections there (#70), so 2.6 only
+	# uses them when a client's profile family is set to modern.
 	printf '%s\n' "$1" | awk 'NR==1 {
 		if ($1 != "OpenVPN" || $2 !~ /^[0-9]+\.[0-9]+(\.[0-9]+)?([-+_][[:alnum:]][[:alnum:].+_-]*)?$/) exit 1;
 		split($2,core,/[-+_]/); n=split(core[1],v,".");
 		if (v[1]<2 || v[1]>99 || v[2]>999 || (n==3 && v[3]>999)) exit 1;
 		printf "%s|%d%03d%03d|%s\n", $2,v[1],v[2],(n==3?v[3]:0),
-			(v[1]>2 || (v[1]==2 && v[2]>=6) ? "modern" : "legacy");
+			(v[1]>2 || (v[1]==2 && v[2]>=7) ? "modern" : "legacy");
 		exit;
 	}'
 }
@@ -142,6 +145,25 @@ Detect_OpenVPN_Runtime(){
 	else
 		Print_Output true "Built-in OpenVPN version is unavailable or invalid; using legacy profiles and settings" "$WARN" >&2
 	fi
+	return 0
+}
+
+# Apply_Profile_Family slot: after Detect_OpenVPN_Runtime, replace the
+# automatic family with the slot's profilefamily setting (auto|legacy|modern).
+# Modern needs a detected OpenVPN 2.6 or newer; otherwise legacy is used.
+Apply_Profile_Family(){
+	_apf_choice="$(grep "^vpn${1}_profilefamily=" "$SCRIPT_CONF" 2>/dev/null | cut -f2 -d"=")"
+	case "$_apf_choice" in
+		legacy) OVPN_RUNTIME_FAMILY="legacy" ;;
+		modern)
+			if [ -n "$OVPN_RUNTIME_NUMBER" ] && [ "$OVPN_RUNTIME_NUMBER" -ge 2006000 ]; then
+				OVPN_RUNTIME_FAMILY="modern"
+			else
+				Print_Output true "VPN client $1 is set to modern profiles, which need OpenVPN 2.6 or newer; using legacy" "$WARN" >&2
+				OVPN_RUNTIME_FAMILY="legacy"
+			fi
+		;;
+	esac
 	return 0
 }
 
@@ -1307,6 +1329,11 @@ Conf_Exists(){
 				sed -i '/^vpn'"$i"'_mute=.*/a vpn'"$i"'_debugverb=false' "$SCRIPT_CONF"
 			done
 		fi
+		if ! grep -q "_profilefamily" "$SCRIPT_CONF"; then
+			for i in 1 2 3 4 5; do
+				sed -i '/^vpn'"$i"'_debugverb=.*/a vpn'"$i"'_profilefamily=auto' "$SCRIPT_CONF"
+			done
+		fi
 		return 0
 	else
 		for i in 1 2 3 4 5; do
@@ -1319,6 +1346,7 @@ Conf_Exists(){
 				echo "vpn${i}_customsettings=true"
 				echo "vpn${i}_mute=20"
 				echo "vpn${i}_debugverb=false"
+				echo "vpn${i}_profilefamily=auto"
 				echo "vpn${i}_schenabled=false"
 				echo "vpn${i}_schdays=*"
 				echo "vpn${i}_schhours=0"
@@ -1451,7 +1479,9 @@ ListVPNClients(){
 		if [ "$showload" = "true" ]; then
 			printf "      Current server load: %s%%\\n" "$SERVERLOAD"
 		fi
-		printf "      Chosen country: %s - Preferred city: %s\\n\\n" "$COUNTRYNAME" "$CITYNAME"
+		printf "      Chosen country: %s - Preferred city: %s\\n" "$COUNTRYNAME" "$CITYNAME"
+		PROFILEFAMILY="$(grep "^vpn${i}_profilefamily=" "$SCRIPT_CONF" | cut -f2 -d"=")"
+		printf "      Profile family: %s\\n\\n" "${PROFILEFAMILY:-auto}"
 	done
 	printf "\\n"
 }
@@ -1483,6 +1513,7 @@ UpdateVPNConfig(){
 	VPN_CITYNAME="$(grep "vpn${VPN_NO}_cityname" "$SCRIPT_CONF" | cut -f2 -d"=")"
 	OVPN_ADDR=""
 	Detect_OpenVPN_Runtime
+	Apply_Profile_Family "$VPN_NO"
 
 	Load_Provider "$VPN_PROVIDER_LC" || return 1
 
@@ -2471,6 +2502,7 @@ SetVPNCustomSettings(){
 		OVPN_RUNTIME_NUMBER="$3"
 	else
 		Detect_OpenVPN_Runtime
+		Apply_Profile_Family "$VPN_NO"
 	fi
 	case "$OVPN_RUNTIME_FAMILY" in modern) VPN_CUSTOM_FAMILY="modern" ;; *) VPN_CUSTOM_FAMILY="legacy" ;; esac
 	VPN_OVPNVER="$OVPN_RUNTIME_NUMBER"
@@ -2682,7 +2714,8 @@ MainMenu(){
 	printf "5.    Toggle scheduled VPN client update/reload\\n"
 	printf "6.    Update schedule for a VPN client\\n\\n"
 	printf "7.    Toggle %s custom settings for a VPN client\\n\\n" "$SCRIPT_NAME"
-	printf "8.    Configure logging settings for a VPN client\\n\\n"
+	printf "8.    Configure logging settings for a VPN client\\n"
+	printf "9.    Choose the OpenVPN profile family for a VPN client\\n\\n"
 	printf "r.    Refresh cached data from VPN providers\\n\\n"
 	printf "u.    Check for updates\\n"
 	printf "uf.   Update %s with latest version (force)\\n\\n" "$SCRIPT_NAME"
@@ -2868,6 +2901,18 @@ MainMenu(){
 				PressEnter
 				break
 			;;
+			9)
+				printf "\\n"
+				if SetVPNClient hide; then
+					if [ "$(grep "vpn${GLOBAL_VPN_NO}_managed" "$SCRIPT_CONF" | cut -f2 -d"=")" = "false" ]; then
+						Print_Output false "VPN client $GLOBAL_VPN_NO is not managed, cannot set the profile family" "$ERR"
+						break
+					fi
+					Menu_ProfileFamily "$GLOBAL_VPN_NO"
+				fi
+				PressEnter
+				break
+			;;
 			r)
 				printf "\\n"
 				Refresh_Provider_Cache
@@ -2920,6 +2965,34 @@ MainMenu(){
 	
 	ScriptHeader
 	MainMenu
+}
+
+Menu_ProfileFamily(){
+	_mpf_current="$(grep "^vpn${1}_profilefamily=" "$SCRIPT_CONF" | cut -f2 -d"=")"
+	[ -n "$_mpf_current" ] || _mpf_current="auto"
+	Detect_OpenVPN_Runtime
+	printf "\\nBuilt-in OpenVPN: %s (automatic choice: %s)\\n" "${OVPN_RUNTIME_VERSION:-unknown}" "$OVPN_RUNTIME_FAMILY"
+	printf "Current setting for VPN client %s: %s\\n\\n" "$1" "$_mpf_current"
+	printf "1.    auto   - legacy before OpenVPN 2.7, modern from 2.7\\n"
+	printf "2.    legacy - original profiles and settings (NordVPN: tls-auth, MTU options)\\n"
+	printf "3.    modern - OpenVPN 2.6+ profiles (NordVPN: UDP 53, tls-crypt)\\n\\n"
+	while true; do
+		printf "${BOLD}Please choose a profile family (1-3, 'e' to cancel):${CLEARFORMAT}  "
+		read -r _mpf_choice || return 1
+		case "$_mpf_choice" in
+			1) _mpf_family="auto"; break ;;
+			2) _mpf_family="legacy"; break ;;
+			3) _mpf_family="modern"; break ;;
+			e|E) return 0 ;;
+			*) printf "\\n\\e[31mPlease enter 1, 2 or 3${CLEARFORMAT}\\n" ;;
+		esac
+	done
+	if grep -q "^vpn${1}_profilefamily=" "$SCRIPT_CONF"; then
+		sed -i 's/^vpn'"$1"'_profilefamily=.*$/vpn'"$1"'_profilefamily='"$_mpf_family"'/' "$SCRIPT_CONF" || return 1
+	else
+		sed -i '/^vpn'"$1"'_debugverb=.*/a vpn'"$1"'_profilefamily='"$_mpf_family" "$SCRIPT_CONF" || return 1
+	fi
+	Print_Output true "VPN client $1 profile family set to $_mpf_family; it applies at the next update or reload (option 4)" "$PASS"
 }
 
 Menu_UpdateVPN(){

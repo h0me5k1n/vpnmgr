@@ -4,7 +4,7 @@ set -eu
 REPO_ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
-for test_fn in Parse_OpenVPN_Version Detect_OpenVPN_Runtime OpenVPN_Version_Number; do
+for test_fn in Parse_OpenVPN_Version Detect_OpenVPN_Runtime Apply_Profile_Family OpenVPN_Version_Number; do
 	sed -n "/^${test_fn}(){/,/^}/p" "$REPO_ROOT/vpnmgr.sh"
 done | sed "s|/usr/sbin/openvpn|$TEST_DIR/openvpn|g" > "$TEST_DIR/functions.sh"
 . "$TEST_DIR/functions.sh"
@@ -44,8 +44,9 @@ check_version(){
 }
 check_version 'OpenVPN 2.4.9 arm-linux [SSL]' 'detected|2.4.9|2004009|legacy'
 check_version 'OpenVPN 2.5.99 arm-linux' 'detected|2.5.99|2005099|legacy'
-check_version 'OpenVPN 2.6 arm-linux' 'detected|2.6|2006000|modern'
-check_version 'OpenVPN 2.6.12-vendor arm-linux' 'detected|2.6.12-vendor|2006012|modern'
+check_version 'OpenVPN 2.6 arm-linux' 'detected|2.6|2006000|legacy'
+check_version 'OpenVPN 2.6.17-vendor arm-linux' 'detected|2.6.17-vendor|2006017|legacy'
+check_version 'OpenVPN 2.7 arm-linux' 'detected|2.7|2007000|modern'
 check_version 'OpenVPN 2.7_rc1 arm-linux' 'detected|2.7_rc1|2007000|modern'
 check_version 'OpenVPN 2.10.3+vendor arm-linux' 'detected|2.10.3+vendor|2010003|modern'
 check_version 'OpenVPN 3.0.0 arm-linux' 'detected|3.0.0|3000000|modern'
@@ -60,7 +61,31 @@ chmod -x "$TEST_DIR/openvpn"
 check_version 'OpenVPN 2.6.12 arm-linux' 'unknown|||legacy'
 chmod +x "$TEST_DIR/openvpn"
 [ -s "$TEST_DIR/diagnostics" ] || { printf 'FAIL: unknown version has no diagnostic\n' >&2; exit 1; }
-check_version 'OpenVPN 2.6.12 arm-linux' 'detected|2.6.12|2006012|modern'
+check_version 'OpenVPN 2.6.12 arm-linux' 'detected|2.6.12|2006012|legacy'
+# Per-client profile family: auto keeps the default, legacy always applies,
+# modern needs a detected 2.6+ runtime.
+SCRIPT_CONF="$TEST_DIR/vpnmgr.conf"
+printf 'vpn1_profilefamily=auto\nvpn2_profilefamily=legacy\nvpn3_profilefamily=modern\nvpn4_profilefamily=bogus\n' > "$SCRIPT_CONF"
+check_family(){
+	OVPN_TEST_BANNER="$1"
+	Detect_OpenVPN_Runtime
+	Apply_Profile_Family "$2"
+	assert_eq "$1 slot $2" "$3" "$OVPN_RUNTIME_FAMILY"
+}
+check_family 'OpenVPN 2.6.17 arm-linux' 1 legacy
+check_family 'OpenVPN 2.6.17 arm-linux' 2 legacy
+check_family 'OpenVPN 2.6.17 arm-linux' 3 modern
+check_family 'OpenVPN 2.6.17 arm-linux' 4 legacy
+check_family 'OpenVPN 2.6.17 arm-linux' 5 legacy
+check_family 'OpenVPN 2.7.8 arm-linux' 1 modern
+check_family 'OpenVPN 2.7.8 arm-linux' 2 legacy
+check_family 'OpenVPN 2.7.8 arm-linux' 3 modern
+check_family 'OpenVPN 2.7.8 arm-linux' 4 modern
+: > "$TEST_DIR/diagnostics"
+check_family 'OpenVPN 2.5.9 arm-linux' 3 legacy
+grep -q 'need OpenVPN 2.6 or newer' "$TEST_DIR/diagnostics" || { printf 'FAIL: modern on 2.5 has no warning\n' >&2; exit 1; }
+check_family '' 3 legacy
+check_version 'OpenVPN 2.7.8 arm-linux' 'detected|2.7.8|2007008|modern'
 for test_protocol in UDP TCP; do
 	test_lower="$(printf '%s' "$test_protocol" | tr 'A-Z' 'a-z')"
 	test_base="https://downloads.nordcdn.com/configs/files/ovpn_${test_lower}/servers/au1046.nordvpn.com.${test_lower}"

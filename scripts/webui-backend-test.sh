@@ -43,7 +43,7 @@ contains(){ grep -Fq "$2" "$1" || fail "$3"; }
 		fi
 	done
 )
-printf '#!/bin/sh\nprintf "OpenVPN 2.6.9 vendor\\n"\n' > "$TEST_DIR/openvpn"; chmod +x "$TEST_DIR/openvpn"
+printf '#!/bin/sh\nprintf "OpenVPN 2.7.1 vendor\\n"\n' > "$TEST_DIR/openvpn"; chmod +x "$TEST_DIR/openvpn"
 Runtime_Detect 8
 contains "$VPNMGR_RUNTIME_DIR/detection_8.json" '"family":"modern","status":"detected"' 'known runtime'
 printf '#!/bin/sh\nexit 1\n' > "$TEST_DIR/openvpn"

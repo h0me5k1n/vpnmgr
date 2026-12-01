@@ -372,7 +372,8 @@ function SettingHint(hintid){
 	if(hintid == 12) hinttext='Set frequency of update';
 	if(hintid == 13) hinttext='Hour(s) of day to check for new server/reload server config (* for all,0-23. Comma separate for multiple hours.)';
 	if(hintid == 14) hinttext='Minute(s) of hour to check for new server/reload server config (* for all,0-59. Comma separate for multiple minutes.)';
-	if(hintid == 14) hinttext='Use vpnmgr\'s recommended custom settings for VPN client. Disable this if you want to use your own custom settings.';
+	if(hintid == 15) hinttext='Use vpnmgr\'s recommended custom settings for VPN client. Disable this if you want to use your own custom settings.';
+	if(hintid == 16) hinttext='OpenVPN profile family. Auto uses legacy profiles before OpenVPN 2.7 and modern profiles from 2.7. Choose legacy if connections stall on modern profiles. Modern needs OpenVPN 2.6 or newer. Applies at the next update.';
 	return overlib(hinttext,HAUTO,VAUTO);
 }
 
@@ -382,7 +383,7 @@ function OptionsEnableDisable(forminput,isformload){
 	var prefix = inputname.substring(0,inputname.lastIndexOf('_'));
 	var prefix2 = prefix.replace('vpnmgr_','');
 	
-	var fieldnames = ['provider','usn','pwd','customsettings','protocol','type','countryname','cityname','schenabled','schhours','schmins'];
+	var fieldnames = ['provider','usn','pwd','customsettings','profilefamily','protocol','type','countryname','cityname','schenabled','schhours','schmins'];
 	var fieldnames2 = ['schedulemode','everyxselect','everyxvalue'];
 	
 	if(inputvalue == 'false'){
@@ -1363,6 +1364,11 @@ function BuildConfigTable(prefix,title){
 	/* CUSTOM SETTINGS */
 	charthtml+='<tr>';
 	charthtml+='<td class="settingname"><a class="hintstyle" href="javascript:void(0);" onclick="SettingHint(15);">Use vpnmgr custom settings?</a></td><td class="settingvalue"><input type="radio" name="vpnmgr_'+prefix+'_customsettings" id="vpnmgr_'+prefix+'_custsettings_true" class="input" value="true"><label for="vpnmgr_'+prefix+'_custsettings_true">Yes</label><input type="radio" name="vpnmgr_'+prefix+'_customsettings" id="vpnmgr_'+prefix+'_custsettings_false" class="input" value="false" checked><label for="vpnmgr_'+prefix+'_custsettings_false">No</label></td>';
+	charthtml+='</tr>';
+
+	/* PROFILE FAMILY */
+	charthtml+='<tr>';
+	charthtml+='<td class="settingname"><a class="hintstyle" href="javascript:void(0);" onclick="SettingHint(16);">OpenVPN profile family</a></td><td class="settingvalue"><input type="radio" name="vpnmgr_'+prefix+'_profilefamily" id="vpnmgr_'+prefix+'_family_auto" class="input" value="auto" checked><label for="vpnmgr_'+prefix+'_family_auto">Auto</label><input type="radio" name="vpnmgr_'+prefix+'_profilefamily" id="vpnmgr_'+prefix+'_family_legacy" class="input" value="legacy"><label for="vpnmgr_'+prefix+'_family_legacy">Legacy</label><input type="radio" name="vpnmgr_'+prefix+'_profilefamily" id="vpnmgr_'+prefix+'_family_modern" class="input" value="modern"><label for="vpnmgr_'+prefix+'_family_modern">Modern</label></td>';
 	charthtml+='</tr>';
 	
 	/* TYPE */
