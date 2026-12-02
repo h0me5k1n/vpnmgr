@@ -36,7 +36,7 @@ If that doesn't work (script not yet on `$PATH`):
 
 | Provider | Status |
 |----------|--------|
-| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8 |
+| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8; UDP on RT-AX88U / Merlin 388.11 / OpenVPN 2.6.17 |
 | **Private Internet Access (PIA)** | API tested — needs verification on a live account |
 | **Surfshark** | API tested — needs verification on a live account |
 | **WeVPN** | Deprecated — WeVPN is no longer operational |
@@ -113,7 +113,12 @@ Each command is a one-off reinstall from that branch. The installed script still
 
 After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.4.1 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
 
-NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. Native OpenVPN versions below 2.6, exact 2.6, and other router models remain unverified.
+NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. On an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17, NordVPN UDP was validated with a live account on both profile families:
+
+- **Legacy** (the `auto` choice below OpenVPN 2.7): bulk downloads of about 200 Mbit/s, downloads resumed after 5–20 s pauses, and long-lived HTTP streams all ran without stalling. Install, update, `develop`/`stable` switching, the profile family setting (CLI and WebUI) and WebUI Save also passed.
+- **Modern** (UDP 53, tls-crypt): connected, but long-lived HTTP streams stalled after their initial burst and the tunnel repeatedly went silent until `ping-restart` ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The cause is unconfirmed; it may depend on the network path rather than the router. This is why `auto` uses legacy below OpenVPN 2.7.
+
+NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 
 ### Testing a provider locally
 
