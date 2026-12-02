@@ -29,6 +29,9 @@ empty "## Unreleased" heading; the smoke test rejects one.
 - Recover a lost WebUI settings POST by expiring only its unused reservation, preserving edits and late/running request correlation without resubmitting settings. Report clients restored to stopped accurately and retain unavailable location IDs only for unchanged selections.
 - Preflight NordVPN CA and control-channel key material before updating active client state. Handle legacy `tls-auth` and modern `tls-crypt`, normalize CRLF profiles and preserve existing certificate verification. With vpnmgr custom settings off, warn rather than refuse the update when the user's custom options lack `remote-cert-tls server`.
 - Reject incomplete WebUI settings, preserve unavailable configured providers and rebuild a fresh scalar payload for each Save.
+- Verify the selected install script and refresh dependencies from its recorded source revision. Retry failed repairs on the next open while keeping the CLI available.
+- Stage update scripts and dependency downloads in private directories using firmware tools. This also works on routers without `mktemp`. Keep the ordinary branch fallback when GitHub's API is unavailable.
+- Read and compare force-update downloads from disk so larger scripts can be installed on Merlin.
 
 ### Repository
 
