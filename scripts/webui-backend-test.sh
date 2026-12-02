@@ -5,7 +5,7 @@ set -eu
 ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 TEST_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
-for fn in Runtime_Init Runtime_ValidID Runtime_Write Runtime_Detect Runtime_Status Runtime_Release Runtime_Recover Runtime_Prepare Runtime_Merge Runtime_Apply Runtime_Apply_Cleanup Parse_OpenVPN_Version Detect_OpenVPN_Runtime; do
+for fn in Runtime_Init Runtime_ValidID Runtime_Write Runtime_Detect Runtime_Status Runtime_Release Runtime_Drop_Lock Runtime_Clear_Orphan_Lock Runtime_Recover Runtime_Prepare Runtime_Merge Runtime_Apply Runtime_Apply_Cleanup Parse_OpenVPN_Version Detect_OpenVPN_Runtime Apply_Profile_Family; do
 	sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
 done | sed "s|/usr/sbin/openvpn|$TEST_DIR/openvpn|g" > "$TEST_DIR/functions"
 . "$TEST_DIR/functions"
@@ -58,6 +58,24 @@ printf '0\n' > "$VPNMGR_RUNTIME_DIR/apply.lock/ready.1"
 Runtime_Prepare 3
 contains "$VPNMGR_RUNTIME_DIR/apply_1.json" '"message":"expired"' 'expired ready'
 contains "$VPNMGR_RUNTIME_DIR/apply_3.json" '"state":"ready"' 'replacement ready'
+# A lock with no valid owner (a Save that failed or was killed before recording
+# one) blocks only for a minute; a fresh one is never taken over.
+mv "$VPNMGR_RUNTIME_DIR/apply.lock" "$TEST_DIR/held.lock"
+mkdir "$VPNMGR_RUNTIME_DIR/apply.lock"
+Runtime_Prepare 31
+contains "$VPNMGR_RUNTIME_DIR/apply_31.json" '"state":"busy"' 'fresh ownerless lock respected'
+touch -d '@'"$(($(date +%s) - 120))" "$VPNMGR_RUNTIME_DIR/apply.lock"
+Runtime_Prepare 32
+contains "$VPNMGR_RUNTIME_DIR/apply_32.json" '"state":"ready"' 'stale ownerless lock cleared'
+[ "$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner")" = 32 ] || fail 'cleared lock not reowned'
+rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock"/ready.*; rmdir "$VPNMGR_RUNTIME_DIR/apply.lock"
+# Failing to record the owner removes the lock this process just created.
+(
+	date(){ return 1; }
+	if Runtime_Prepare 33; then fail 'owner write failure accepted'; fi
+)
+[ ! -d "$VPNMGR_RUNTIME_DIR/apply.lock" ] || fail 'owner write failure left the lock'
+mv "$TEST_DIR/held.lock" "$VPNMGR_RUNTIME_DIR/apply.lock"
 cat > "$SCRIPT_CONF" <<'DATA'
 vpn1_managed=false
 vpn1_location=old
@@ -98,6 +116,7 @@ contains "$SCRIPT_CONF" 'vpn1_location=New York = East' 'location preserved'
 contains "$TEST_DIR/nvram" 'vpn_client1_password=secret=pass word' 'credential preserved'
 contains "$VPNMGR_SETTINGS_FILE" 'otheraddon_value preserve me' 'unrelated settings preserved'
 contains "$VPNMGR_SETTINGS_FILE" 'vpnmgr_version_local 1' 'version preserved'
+for leftover in "$VPNMGR_SETTINGS_FILE".vpnmgr.*; do [ ! -e "$leftover" ] || fail 'settings replacement left behind'; done
 contains "$VPNMGR_RUNTIME_DIR/apply_4.json" '"slot":1,"status":"applied","connection":"not_requested"' 'first client applied'
 contains "$VPNMGR_RUNTIME_DIR/apply_4.json" '"slot":2,"status":"failed"' 'second client failed'
 contains "$VPNMGR_RUNTIME_DIR/apply_4.json" '"slot":5,"status":"unmanaged"' 'remaining slots processed'
@@ -335,6 +354,17 @@ DATA
 	TEST_CONNECTION_STATE=2; STOP_APPLY_AFTER=99; STOP_SLEEP_COUNT=0; STOP_WAIT_ACTIVE=yes
 	if UpdateVPNConfig unattended 1 0; then fail 'stop timeout accepted'; fi
 	[ "$TEST_CONNECTION_STATE:$VPNMGR_UPDATE_CONNECTION:$STOP_SLEEP_COUNT" = 2:unknown:10 ] || fail 'stop timeout was not bounded or reported honestly'
+	# A previously stopped client whose new server never connects is stopped
+	# again rather than left retrying, and the update still reports failure.
+	RestartVPNClient(){ TEST_CONNECTION_STATE=1; }
+	TEST_CONNECTION_STATE=0; TEST_STOP_COUNT=0; STOP_APPLY_AFTER=0; STOP_WAIT_ACTIVE=no; STOP_SLEEP_COUNT=0
+	if UpdateVPNConfig unattended 1 0; then fail 'unconnected stopped client returned success'; fi
+	[ "$TEST_CONNECTION_STATE:$VPNMGR_UPDATE_CONNECTION:$TEST_STOP_COUNT" = 0:failed:1 ] || fail 'unconnected stopped client left retrying'
+	# A client that was connected before is left to keep retrying.
+	TEST_CONNECTION_STATE=0; TEST_STOP_COUNT=0; STOP_WAIT_ACTIVE=no
+	if UpdateVPNConfig unattended 1 2; then fail 'unconnected running client returned success'; fi
+	[ "$TEST_CONNECTION_STATE:$VPNMGR_UPDATE_CONNECTION:$TEST_STOP_COUNT" = 1:failed:0 ] || fail 'previously connected client was stopped'
+	RestartVPNClient(){ TEST_CONNECTION_STATE=2; }
 	STOP_FAIL=yes
 	STOP_WAIT_ACTIVE=no; STOP_SLEEP_COUNT=0
 	if UpdateVPNConfig unattended 1 0; then fail 'failed state restoration accepted'; fi

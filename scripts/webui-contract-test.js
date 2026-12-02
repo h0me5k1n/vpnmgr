@@ -386,6 +386,25 @@ function testStatusCorrelationAndLateCompletion(){
 	assert.ok(context.vpnmgr_lastApplyDiagnostic.indexOf('Settings saved') != -1);
 }
 
+function testApplyDeadlineFollowsProgress(){
+	var pending = {requestId:'2424242424242424242',phase:'apply',polling:true,startedAt:new Date().getTime()-110000,progressUnits:0,progressPercent:0};
+	context.vpnmgr_pendingApply = pending;
+	context.StartApplyOverlay();
+	var response;
+	jqueryState.ajax = function(options){ options.success(response); };
+	function poll(data){ response = data; context.PollApplyStatus(pending); }
+	poll(applyResponse(pending.requestId,'running',true,['applied','pending','pending','pending','pending']));
+	assert.ok(new Date().getTime()-pending.startedAt < 1000,'advancing progress restarts the 120-second wait');
+	pending.startedAt = new Date().getTime()-110000;
+	poll(applyResponse(pending.requestId,'running',true,['applied','pending','pending','pending','pending']));
+	assert.ok(new Date().getTime()-pending.startedAt >= 110000,'a repeated snapshot does not restart the wait');
+	poll(applyResponse(pending.requestId,'running',true,['pending','pending','pending','pending','pending']));
+	assert.ok(new Date().getTime()-pending.startedAt >= 110000,'an older snapshot does not restart the wait');
+	pending.startedAt = 0;
+	context.PollApplyStatus(pending);
+	assert.strictEqual(pending.timedOut,true,'no progress for 120 seconds still times out');
+}
+
 function testBackendProgressRequiresMatchingResolvedOutcomes(){
 	var pending = {requestId:'2323232323232323232',phase:'apply',polling:true,startedAt:new Date().getTime(),progressUnits:0,progressPercent:0};
 	context.vpnmgr_pendingApply = pending;
@@ -936,4 +955,5 @@ testDeferredSuccessCannotFinishNewerRequest();
 testNativeStatusPollingPreserved();
 testAllowlistedConsoleSnapshotsAndDedupe();
 testApplyInitialReadAndPendingNotice();
+testApplyDeadlineFollowsProgress();
 process.stdout.write('Web UI contract checks passed.\n');
