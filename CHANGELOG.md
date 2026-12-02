@@ -39,7 +39,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 
 ### Repository
 
-- Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN is `ACTIVE` following live-account end-to-end validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8; native OpenVPN versions below 2.6, exact 2.6, and other router models remain unverified.
+- Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN is `ACTIVE` following live-account end-to-end validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. NordVPN UDP was also validated on an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17: legacy profiles passed bulk, resume and long-lived stream tests, while modern profiles connected but stalled long-lived streams (#70). NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 - Refresh contributor guidance for committed test commands and current WebUI behavior; mark the original bootstrap plan as historical.
 
 ## v3.4.1 (2026-10-25)
