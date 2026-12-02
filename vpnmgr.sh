@@ -302,6 +302,36 @@ Load_Installed_Source(){
 	SCRIPT_UPDATE_READY=false
 }
 
+# Reserve a private directory before writing anything. Subshells can share $$,
+# so retry with a counter if that name is already in use.
+Create_Temp_Dir(){
+	[ -d "${1%/*}" ] || return 1
+	_td_index=0
+	while [ "$_td_index" -lt 32 ]; do
+		_td_path="$1.$$.$_td_index"
+		if (umask 077 && mkdir "$_td_path") 2>/dev/null; then
+			printf '%s\n' "$_td_path"
+			return 0
+		fi
+		_td_index=$((_td_index + 1))
+	done
+	return 1
+}
+
+Create_Temp_File(){
+	_tf_dir="$(Create_Temp_Dir "$1")" || return 1
+	if (umask 077 && : > "$_tf_dir/data"); then
+		printf '%s\n' "$_tf_dir/data"
+	else
+		rmdir "$_tf_dir"
+		return 1
+	fi
+}
+
+Remove_Temp_File(){
+	rm -f "$1" && rmdir "${1%/*}"
+}
+
 Resolve_Installed_Source(){
 	if Load_Installed_Source; then return 0; fi
 	[ -z "${VPNMGR_INSTALL_SHA:-}" ] || return 1
@@ -320,13 +350,13 @@ Resolve_Installed_Source(){
 		Print_Output true "Installed script revision cannot be verified; use forceupdate and retry on the next open" "$WARN"
 		return 1
 	fi
-	_ris_file="$(mktemp /tmp/vpnmgr-source.XXXXXX)" || return 1
+	_ris_file="$(Create_Temp_File /tmp/vpnmgr-source)" || return 1
 	if ! Download_File "$SCRIPT_REPO/$SCRIPT_NAME.sh" "$_ris_file" || ! cmp -s "$_ris_file" "/jffs/scripts/$SCRIPT_NAME"; then
-		rm -f "$_ris_file"
+		Remove_Temp_File "$_ris_file"
 		Print_Output true "Installed script revision is unverified; use forceupdate for a coherent refresh" "$WARN"
 		return 1
 	fi
-	rm -f "$_ris_file"
+	Remove_Temp_File "$_ris_file"
 	Record_Install_Source || return 1
 	SCRIPT_UPDATE_READY=false
 }
@@ -344,18 +374,19 @@ Bootstrap_Install(){
 	# script against the ONE selected revision before any install/config writes.
 	# The ordinary unpinned compatibility path must not reexec a moving branch.
 	[ -n "$SCRIPT_REVISION" ] || return 0
-	_bis_file="$(mktemp /jffs/scripts/.vpnmgr-bootstrap.XXXXXX)" || return 1
+	_bis_file="$(Create_Temp_File /jffs/scripts/.vpnmgr-bootstrap)" || return 1
 	if ! Download_File "$SCRIPT_REPO/$SCRIPT_NAME.sh" "$_bis_file" ||
 		! grep -qF h0me5k1n "$_bis_file" || ! sh -n "$_bis_file"; then
-		rm -f "$_bis_file"
+		Remove_Temp_File "$_bis_file"
 		Print_Output true "Cannot verify the selected install script; stopping before installation" "$ERR"
 		return 1
 	fi
 	if cmp -s "$_bis_file" "$0"; then
-		rm -f "$_bis_file"
+		Remove_Temp_File "$_bis_file"
 		return 0
 	fi
-	chmod 0755 "$_bis_file" && mv -f "$_bis_file" "/jffs/scripts/$SCRIPT_NAME" || { rm -f "$_bis_file"; return 1; }
+	chmod 0755 "$_bis_file" && mv -f "$_bis_file" "/jffs/scripts/$SCRIPT_NAME" || { Remove_Temp_File "$_bis_file"; return 1; }
+	rmdir "${_bis_file%/*}"
 	VPNMGR_INSTALL_SHA="$SCRIPT_REVISION" VPNMGR_INSTALL_BRANCH="$SCRIPT_BRANCH" exec "/jffs/scripts/$SCRIPT_NAME" install
 }
 
@@ -382,11 +413,11 @@ Update_Check(){
 	echo 'var updatestatus = "InProgress";' > "$SCRIPT_WEB_DIR/detect_update.js"
 	doupdate="false"
 	localver=$(grep "SCRIPT_VERSION=" "/jffs/scripts/$SCRIPT_NAME" | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')
-	_uc_file="$(mktemp "$SCRIPT_DIR/.update-check.XXXXXX")" || return 1
+	_uc_file="$(Create_Temp_File "$SCRIPT_DIR/.update-check")" || return 1
 	if ! Download_File "$SCRIPT_REPO/$SCRIPT_NAME.sh" "$_uc_file" || ! grep -qF h0me5k1n "$_uc_file"; then
-		rm -f "$_uc_file"; Print_Output true "Cannot retrieve a valid update script" "$ERR"; return 1
+		Remove_Temp_File "$_uc_file"; Print_Output true "Cannot retrieve a valid update script" "$ERR"; return 1
 	fi
-	serverver="$(grep 'SCRIPT_VERSION=' "$_uc_file" | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')" || { rm -f "$_uc_file"; return 1; }
+	serverver="$(grep 'SCRIPT_VERSION=' "$_uc_file" | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')" || { Remove_Temp_File "$_uc_file"; return 1; }
 	if [ "$localver" != "$serverver" ]; then
 		doupdate="version"
 		Set_Version_Custom_Settings server "$serverver"
@@ -410,20 +441,20 @@ Update_Check(){
 	if [ "$doupdate" = "false" ]; then
 		echo 'var updatestatus = "None";'  > "$SCRIPT_WEB_DIR/detect_update.js"
 	fi
-	rm -f "$_uc_file"
+	Remove_Temp_File "$_uc_file"
 	echo "$doupdate,$localver,$serverver"
 }
 
 Stage_Update_Script(){
-	_uv_file="$(mktemp "/jffs/scripts/.vpnmgr-update.XXXXXX")" || return 1
+	_uv_file="$(Create_Temp_File "/jffs/scripts/.vpnmgr-update")" || return 1
 	if ! Download_File "$SCRIPT_REPO/$SCRIPT_NAME.sh" "$_uv_file" ||
 		! grep -qF h0me5k1n "$_uv_file" || ! sh -n "$_uv_file" ||
 		[ "$(grep 'SCRIPT_VERSION=' "$_uv_file" | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')" != "$1" ]; then
-		rm -f "$_uv_file"
+		Remove_Temp_File "$_uv_file"
 		Print_Output true "Cannot verify the update script; retry forceupdate" "$WARN"
 		return 1
 	fi
-	chmod 0755 "$_uv_file" || { rm -f "$_uv_file"; return 1; }
+	chmod 0755 "$_uv_file" || { Remove_Temp_File "$_uv_file"; return 1; }
 }
 
 Update_Version(){
@@ -450,12 +481,14 @@ Update_Version(){
 			case "$confirm" in
 				y|Y)
 					Stage_Update_Script "$serverver" || return 1
-					Update_Addon_Files "$serverver" || { rm -f "$_uv_file"; return 1; }
+					Update_Addon_Files "$serverver" || { Remove_Temp_File "$_uv_file"; return 1; }
 					printf "\\n"
 					if mv -f "$_uv_file" "/jffs/scripts/$SCRIPT_NAME"; then
+						rmdir "${_uv_file%/*}"
 						Print_Output true "$SCRIPT_NAME successfully updated"
 						Record_Install_Source || return 1
 					else
+						Remove_Temp_File "$_uv_file"
 						return 1
 					fi
 					chmod 0755 "/jffs/scripts/$SCRIPT_NAME"
@@ -485,15 +518,17 @@ Update_Version(){
 		Print_Output true "Downloading latest version ($serverver) of $SCRIPT_NAME" "$PASS"
 		Stage_Update_Script "$serverver" || return 1
 		if [ "$(cat "$_uv_file")" != "$_uv_script" ]; then
-			rm -f "$_uv_file"
+			Remove_Temp_File "$_uv_file"
 			Print_Output true "Update script changed during download; retry forceupdate" "$WARN"
 			return 1
 		fi
-		Update_Addon_Files "$serverver" || { rm -f "$_uv_file"; return 1; }
+		Update_Addon_Files "$serverver" || { Remove_Temp_File "$_uv_file"; return 1; }
 		if mv -f "$_uv_file" "/jffs/scripts/$SCRIPT_NAME"; then
+			rmdir "${_uv_file%/*}"
 			Print_Output true "$SCRIPT_NAME successfully updated"
 			Record_Install_Source || return 1
 		else
+			Remove_Temp_File "$_uv_file"
 			return 1
 		fi
 		chmod 0755 "/jffs/scripts/$SCRIPT_NAME"
@@ -516,28 +551,28 @@ Update_File(){
 		Download_Asset "$SCRIPT_REPO/www/detect.js" "$SCRIPT_WWW_DIR/detect.js" || return 1
 		Print_Output true "Web assets updated" "$PASS"
 	elif [ "$1" = "vpnmgr_www.asp" ]; then
-		tmpfile="$(mktemp "$SCRIPT_DIR/.$1.XXXXXX")" || return 1
-		Download_File "$SCRIPT_REPO/$1" "$tmpfile" || { rm -f "$tmpfile"; return 1; }
+		tmpfile="$(Create_Temp_File "$SCRIPT_DIR/.$1")" || return 1
+		Download_File "$SCRIPT_REPO/$1" "$tmpfile" || { Remove_Temp_File "$tmpfile"; return 1; }
 		if ! diff -q "$tmpfile" "$SCRIPT_DIR/$1" >/dev/null 2>&1; then
 			if [ -f "$SCRIPT_DIR/$1" ]; then
 				Get_WebUI_Page "$SCRIPT_DIR/$1"
 				sed -i "\\~$MyPage~d" /tmp/menuTree.js
 				rm -f "$SCRIPT_WEBPAGE_DIR/$MyPage" 2>/dev/null
 			fi
-			cp -f "$tmpfile" "$SCRIPT_DIR/$1" || { rm -f "$tmpfile"; return 1; }
+			cp -f "$tmpfile" "$SCRIPT_DIR/$1" || { Remove_Temp_File "$tmpfile"; return 1; }
 			Print_Output true "New version of $1 downloaded" "$PASS"
-			Mount_WebUI || { rm -f "$tmpfile"; return 1; }
+			Mount_WebUI || { Remove_Temp_File "$tmpfile"; return 1; }
 		fi
-		rm -f "$tmpfile"
+		Remove_Temp_File "$tmpfile"
 	elif [ "$1" = "vpnmgr_www.js" ]; then
-		tmpfile="$(mktemp "$SCRIPT_DIR/.$1.XXXXXX")" || return 1
-		Download_File "$SCRIPT_REPO/$1" "$tmpfile" || { rm -f "$tmpfile"; return 1; }
+		tmpfile="$(Create_Temp_File "$SCRIPT_DIR/.$1")" || return 1
+		Download_File "$SCRIPT_REPO/$1" "$tmpfile" || { Remove_Temp_File "$tmpfile"; return 1; }
 		if ! diff -q "$tmpfile" "$SCRIPT_DIR/$1" >/dev/null 2>&1; then
-			cp -f "$tmpfile" "$SCRIPT_DIR/$1" || { rm -f "$tmpfile"; return 1; }
+			cp -f "$tmpfile" "$SCRIPT_DIR/$1" || { Remove_Temp_File "$tmpfile"; return 1; }
 			Print_Output true "New version of $1 downloaded" "$PASS"
 		fi
-		cp -f "$SCRIPT_DIR/$1" "$SCRIPT_WEB_DIR/$1" || { rm -f "$tmpfile"; return 1; }
-		rm -f "$tmpfile"
+		cp -f "$SCRIPT_DIR/$1" "$SCRIPT_WEB_DIR/$1" || { Remove_Temp_File "$tmpfile"; return 1; }
+		Remove_Temp_File "$tmpfile"
 	else
 		return 1
 	fi
@@ -547,7 +582,7 @@ Update_File(){
 # script itself. $1 is the version they were fetched for, recorded so that
 # Sync_Addon_Files can tell when they are out of step with the script.
 Update_Addon_Files(){
-	_ua_stage="$(mktemp -d "$SCRIPT_DIR/.assets.XXXXXX")" || return 1
+	_ua_stage="$(Create_Temp_Dir "$SCRIPT_DIR/.assets")" || return 1
 	mkdir -p "$_ua_stage/www" "$_ua_stage/providers" || { rm -rf "$_ua_stage"; return 1; }
 	for _ua_path in www/jquery.js www/detect.js vpnmgr_www.asp vpnmgr_www.js providers/provider_nordvpn.sh; do
 		if ! Download_File "$SCRIPT_REPO/$_ua_path" "$_ua_stage/$_ua_path" || [ ! -s "$_ua_stage/$_ua_path" ]; then
@@ -694,11 +729,12 @@ Download_File(){
 }
 
 Download_Asset(){
-	_da_file="$(mktemp "$2.XXXXXX")" || return 1
+	_da_file="$(Create_Temp_File "$2")" || return 1
 	if Download_File "$1" "$_da_file" && chmod 0644 "$_da_file" && mv -f "$_da_file" "$2"; then
-		return 0
+		rmdir "${_da_file%/*}"
+		return
 	fi
-	rm -f "$_da_file"
+	Remove_Temp_File "$_da_file"
 	return 1
 }
 
@@ -1447,12 +1483,12 @@ Install_Providers(){
 	_ip_rc=0
 	# shellcheck disable=SC2043
 	for provider in nordvpn; do
-		_ip_file="$(mktemp "$PROVIDERS_DIR/.provider_${provider}.XXXXXX")" || return 1
+		_ip_file="$(Create_Temp_File "$PROVIDERS_DIR/.provider_${provider}")" || return 1
 		if Download_File "$SCRIPT_REPO/providers/provider_${provider}.sh" "$_ip_file" &&
 			chmod 0755 "$_ip_file" && mv -f "$_ip_file" "$PROVIDERS_DIR/provider_${provider}.sh"; then
-			:
+			rmdir "${_ip_file%/*}" || _ip_rc=1
 		else
-			rm -f "$_ip_file"
+			Remove_Temp_File "$_ip_file"
 			_ip_rc=1
 		fi
 	done

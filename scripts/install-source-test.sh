@@ -3,26 +3,30 @@
 # No full manager execution, network, system dependencies or live router access.
 set -eu
 ROOT="$(CDPATH='' cd "$(dirname "$0")/.." && pwd)"
-TEST_DIR="$(mktemp -d)"
+TEST_DIR="${TMPDIR:-/tmp}/vpnmgr-install-test.$$"
+(umask 077 && mkdir "$TEST_DIR") || exit 1
 trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
 export DIRECT_FIXTURES="$TEST_DIR/fixtures" DIRECT_TEST_ROOT="$TEST_DIR/normal"
 mkdir -p "$DIRECT_FIXTURES" "$DIRECT_TEST_ROOT/scripts"
 SHA_B=123456789abcdef0123456789abcdef012345678
 SHA_C=23456789abcdef0123456789abcdef0123456789
 export SHA_B SHA_C
-for fn in Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity \
+for fn in Create_Temp_Dir Create_Temp_File Remove_Temp_File \
+ Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity \
  Load_Installed_Source Resolve_Installed_Source \
  Select_Install_Source Bootstrap_Install Record_Install_Source Download_File Download_Asset \
  Update_File Install_Providers Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version \
  Create_Dirs Runtime_Init Create_Symlinks Menu_Install; do
  sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
-done | sed 's|/usr/sbin/curl|fixture_curl|g;s|/jffs/scripts|$DIRECT_TEST_ROOT/scripts|g;s|/tmp/menuTree.js|$DIRECT_TEST_ROOT/menuTree.js|g' > "$DIRECT_FIXTURES/functions"
+done | sed 's|/usr/sbin/curl|fixture_curl|g;s|/jffs/scripts|$DIRECT_TEST_ROOT/scripts|g;s|/tmp/menuTree.js|$DIRECT_TEST_ROOT/menuTree.js|g;s|/tmp/vpnmgr-source|$DIRECT_TEST_ROOT/vpnmgr-source|g' > "$DIRECT_FIXTURES/functions"
 cat > "$DIRECT_FIXTURES/prefix" <<'SCRIPT'
 #!/bin/sh
 # h0me5k1n attribution retained in the controlled fixture.
 # Match production shell flags, including optional CLI arguments and explicit
 # error propagation rather than implicit errexit.
 BUILD_ID=A
+# Model the command set on Merlin 388.11, including after the script reexecs.
+mktemp(){ return 127; }
 SCRIPT_NAME=vpnmgr; SCRIPT_VERSION=v1.0.0
 SCRIPT_REPOSITORY=fixture-owner/vpnmgr
 SCRIPT_BRANCH="${DIRECT_BRANCH:-topic/fixture}"
@@ -186,4 +190,12 @@ printf '%s' "$SHA_B" > "$DIRECT_TEST_ROOT/tip"
 grep -q '/commits/main$' "$DIRECT_TEST_ROOT/requests" || fail 'ordinary stable command selected wrong branch'
 eq 'stable metadata' "fixture-owner/vpnmgr|main|$SHA_B" "$(cat "$DIRECT_TEST_ROOT/addon/.install_revision")"
 [ ! -s "$DIRECT_TEST_ROOT/label" ] || fail 'stable left stale branch label'
+# Opening the menu on an older install must verify its script and repair the assets.
+rm -f "$DIRECT_TEST_ROOT/addon/.install_revision" "$DIRECT_TEST_ROOT/addon/.files_source"
+printf '%s' "$SHA_B" > "$DIRECT_TEST_ROOT/tip"
+"$DIRECT_TEST_ROOT/scripts/vpnmgr"
+eq 'menu recovered script revision' "fixture-owner/vpnmgr|main|$SHA_B" "$(cat "$DIRECT_TEST_ROOT/addon/.install_revision")"
+eq 'menu refreshed assets' "fixture-owner/vpnmgr|main|$SHA_B" "$(cat "$DIRECT_TEST_ROOT/addon/.files_source")"
+leftover=$(find "$TEST_DIR" -type d -name '*.[0-9]*.[0-9]*' -print)
+[ -z "$leftover" ] || fail "installer left temporary directories: $leftover"
 printf 'Normal direct install, revision race, visibility, failure repair and ordinary fallback checks passed (offline).\n'

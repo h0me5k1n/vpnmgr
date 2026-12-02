@@ -2,6 +2,8 @@
 # Real download/source functions with inert GitHub and router file boundaries.
 # shellcheck disable=SC2034
 set -eu
+# Merlin 388.11 has no mktemp applet; do not use the host's copy.
+mktemp(){ return 127; }
 if [ -n "${VPNMGR_TEST_REEXEC_FILE:-}" ]; then
 	# shellcheck disable=SC1090
 	. "$VPNMGR_TEST_FUNCTIONS"
@@ -11,10 +13,12 @@ if [ -n "${VPNMGR_TEST_REEXEC_FILE:-}" ]; then
 	exit 0
 fi
 ROOT="$(CDPATH='' cd "$(dirname "$0")/.." && pwd)"
-TEST_DIR="$(mktemp -d)"
+TEST_DIR="${TMPDIR:-/tmp}/vpnmgr-source-test.$$"
+(umask 077 && mkdir "$TEST_DIR") || exit 1
 trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
 mkdir -p "$TEST_DIR/addon/www" "$TEST_DIR/addon/providers" "$TEST_DIR/web" "$TEST_DIR/scripts"
-for fn in Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity Load_Installed_Source \
+for fn in Create_Temp_Dir Create_Temp_File Remove_Temp_File \
+	Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity Load_Installed_Source \
 	Resolve_Installed_Source Select_Install_Source Bootstrap_Install \
 	Record_Install_Source Download_File Download_Asset Update_File Install_Providers \
 	Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version Create_Dirs Runtime_Init Create_Symlinks Menu_Install; do
@@ -66,6 +70,22 @@ fixture_curl(){
 fail(){ printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 eq(){ [ "$2" = "$3" ] || fail "$1 expected <$2>, got <$3>"; }
 none(){ [ ! -s "$REQUESTS" ] || fail "$1 unexpectedly fetched files"; }
+
+# Two allocations may share a shell PID, including after an interrupted run.
+(
+	umask 000
+	prefix="$TEST_DIR/work file"
+	printf 'occupied\n' > "$prefix.$$.0"
+	first="$(Create_Temp_File "$prefix")"
+	second="$(Create_Temp_File "$prefix")"
+	[ "$first" != "$second" ] || fail 'temporary files share a path'
+	eq 'private directory mode' drwx------ "$(ls -ld "${first%/*}" | cut -c1-10)"
+	eq 'private file mode' -rw------- "$(ls -l "$first" | cut -c1-10)"
+	Remove_Temp_File "$first" && Remove_Temp_File "$second"
+	[ ! -d "${first%/*}" ] && [ ! -d "${second%/*}" ] || fail 'temporary directory left behind'
+	eq 'existing path preserved' occupied "$(cat "$prefix.$$.0")"
+	if Create_Temp_Dir "$TEST_DIR/missing/work"; then fail 'missing parent accepted'; fi
+)
 
 # Bootstrap receives an already-resolved commit; no independent branch lookup.
 Pin_Script_Repo topic/fixture "$SHA_A"
