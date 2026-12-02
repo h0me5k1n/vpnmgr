@@ -32,6 +32,10 @@ empty "## Unreleased" heading; the smoke test rejects one.
 - Verify the selected install script and refresh dependencies from its recorded source revision. Retry failed repairs on the next open while keeping the CLI available.
 - Stage update scripts and dependency downloads in private directories using firmware tools. This also works on routers without `mktemp`. Keep the ordinary branch fallback when GitHub's API is unavailable.
 - Read and compare force-update downloads from disk so larger scripts can be installed on Merlin.
+- Stop a client again after an update when it was stopped before and the new server never connected, instead of leaving it retrying. The update is still reported as failed. This was also the case in v3.4.1.
+- Replace the shared `custom_settings.txt` by writing a new copy and renaming it, so a WebUI Save can't leave the file cut short and lose other add-ons' settings.
+- Release a WebUI Save lock that never recorded an owner, so later Saves aren't refused as "in progress" until a reboot.
+- Keep waiting for a WebUI Save while it is still making progress; the 120-second limit now covers time without progress.
 
 ### Repository
 

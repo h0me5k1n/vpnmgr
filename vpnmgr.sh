@@ -1318,6 +1318,22 @@ Runtime_Release(){
 	rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id"
 	rmdir "$VPNMGR_RUNTIME_DIR/apply.lock"
 }
+Runtime_Drop_Lock(){
+	rm -f "$VPNMGR_RUNTIME_DIR/apply.lock/owner" "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id"
+	rmdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null
+}
+# A lock without a valid owner was left by a process that failed or was killed
+# before recording one. After a minute no Save can still be creating it.
+Runtime_Clear_Orphan_Lock(){
+	_rco_lock="$VPNMGR_RUNTIME_DIR/apply.lock"
+	[ -d "$_rco_lock" ] || return 0
+	Runtime_ValidID "$(cat "$_rco_lock/owner" 2>/dev/null)" && return 0
+	_rco_age=$(($(date +%s) - $(date +%s -r "$_rco_lock" 2>/dev/null || date +%s)))
+	[ "$_rco_age" -ge 60 ] || return 0
+	rm -f "$_rco_lock/owner" "$_rco_lock"/ready.* 2>/dev/null
+	rmdir "$_rco_lock" 2>/dev/null
+	return 0
+}
 Runtime_Recover(){
 (
 	Runtime_ValidID "$1" && Runtime_Init || return 1
@@ -1350,11 +1366,17 @@ Runtime_Prepare(){
 	# Never overwrite the state of a repeated request, including completed work.
 	[ ! -f "$VPNMGR_RUNTIME_DIR/apply_${_apply_id}.json" ] || return 0
 	if ! mkdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null; then
-		_rt_expired_id="$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)"
-		if Runtime_ValidID "$_rt_expired_id"; then Runtime_Recover "$_rt_expired_id" || return 1; fi
+		_rt_expired_id="$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)" || _rt_expired_id=""
+		if Runtime_ValidID "$_rt_expired_id"; then
+			Runtime_Recover "$_rt_expired_id" || return 1
+		else
+			Runtime_Clear_Orphan_Lock
+		fi
 		mkdir "$VPNMGR_RUNTIME_DIR/apply.lock" 2>/dev/null || { Runtime_Status; return $?; }
 	fi
-	(umask 077; printf '%s\n' "$_apply_id" > "$VPNMGR_RUNTIME_DIR/apply.lock/owner" && date +%s > "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id") || { Runtime_Release; return 1; }
+	# This process created the lock: if recording the owner fails, remove the
+	# lock directly, since Runtime_Release only removes a lock with this owner.
+	(umask 077; printf '%s\n' "$_apply_id" > "$VPNMGR_RUNTIME_DIR/apply.lock/owner" && date +%s > "$VPNMGR_RUNTIME_DIR/apply.lock/ready.$_apply_id") || { Runtime_Drop_Lock; return 1; }
 	_apply_state=ready; _apply_message=ready
 	Runtime_Status || { Runtime_Release; return 1; }
 }
@@ -1382,10 +1404,14 @@ Runtime_Merge(){
 	rm -f "$_rm_conf"
 	# Never consume a newer tab's submission.
 	[ "$(awk '$1=="vpnmgr_request_id" {print $2; n++} END {if(n!=1) print "invalid"}' "$_rm_shared" 2>/dev/null)" = "$_rm_id" ] || return 2
-	awk '$1 !~ /^vpnmgr_/ || $1 ~ /^vpnmgr_version/' "$_rm_shared" > "$_rm_tmp" || return 1
-	[ "$(awk '$1=="vpnmgr_request_id" {print $2; n++} END {if(n!=1) print "invalid"}' "$_rm_shared" 2>/dev/null)" = "$_rm_id" ] || { rm -f "$_rm_tmp"; return 2; }
-	cat "$_rm_tmp" > "$_rm_shared" || { rm -f "$_rm_tmp"; return 1; }
-	rm -f "$_rm_tmp"
+	# The settings file is shared with the firmware and other add-ons. Build the
+	# replacement beside it (same filesystem, same mode) and rename it into place,
+	# so readers never see a truncated file and an interrupted write loses nothing.
+	_rm_next="$_rm_shared.vpnmgr.$$"
+	cp -p "$_rm_shared" "$_rm_next" 2>/dev/null || : > "$_rm_next" || return 1
+	awk '$1 !~ /^vpnmgr_/ || $1 ~ /^vpnmgr_version/' "$_rm_shared" > "$_rm_next" || { rm -f "$_rm_next"; return 1; }
+	[ "$(awk '$1=="vpnmgr_request_id" {print $2; n++} END {if(n!=1) print "invalid"}' "$_rm_shared" 2>/dev/null)" = "$_rm_id" ] || { rm -f "$_rm_next"; return 2; }
+	mv -f "$_rm_next" "$_rm_shared" || { rm -f "$_rm_next"; return 1; }
 	return 0
 }
 Runtime_Apply(){
@@ -1438,7 +1464,7 @@ Runtime_Apply(){
 }
 Runtime_Apply_Cleanup(){
 	[ -f "$VPNMGR_RUNTIME_DIR/apply.lock/running.$_apply_id.$$" ] || return 0
-	rm -f "$_apply_snapshot" "$VPNMGR_PRIVATE_DIR/merge.$$" "$VPNMGR_PRIVATE_DIR/config.$$" "$VPNMGR_PRIVATE_DIR/config.$$.next"
+	rm -f "$_apply_snapshot" "$VPNMGR_PRIVATE_DIR/merge.$$" "$VPNMGR_PRIVATE_DIR/config.$$" "$VPNMGR_PRIVATE_DIR/config.$$.next" "${VPNMGR_SETTINGS_FILE:-/jffs/addons/custom_settings.txt}.vpnmgr.$$"
 	if [ "$(cat "$VPNMGR_RUNTIME_DIR/apply.lock/owner" 2>/dev/null)" = "$_apply_id" ]; then
 		if [ "$_apply_terminal" != true ]; then
 			_apply_state=failed
@@ -2048,8 +2074,16 @@ UpdateVPNConfig(){
 		return
 	fi
 
-	if [ "$PRIOR_CONN_STATE" != "2" ] && nvram get vpn_clientx_eas | grep -q "$VPN_NO" && [ "$(getConnectState "$VPN_NO")" = "2" ]; then
-		Print_Output true "VPN client $VPN_NO was not connected before configuration - stopping it again to restore that state" "$WARN"
+	# A client that was not connected before is stopped again, including when the
+	# new server never connected: otherwise it keeps retrying in the background.
+	_uv_conn_failed=false
+	[ "$VPNMGR_UPDATE_CONNECTION" = failed ] && _uv_conn_failed=true
+	if [ "$PRIOR_CONN_STATE" != "2" ] && nvram get vpn_clientx_eas | grep -q "$VPN_NO" && [ "$(getConnectState "$VPN_NO")" != "0" ]; then
+		if [ "$_uv_conn_failed" = true ]; then
+			Print_Output true "VPN client $VPN_NO did not connect and was not connected before configuration - stopping it to restore that state" "$WARN"
+		else
+			Print_Output true "VPN client $VPN_NO was not connected before configuration - stopping it again to restore that state" "$WARN"
+		fi
 		VPNMGR_UPDATE_CONNECTION=unknown
 		service stop_vpnclient"$VPN_NO" >/dev/null 2>&1 || {
 			Print_Output true "VPN client $VPN_NO stop request failed while restoring its prior state" "$ERR"
@@ -2066,7 +2100,12 @@ UpdateVPNConfig(){
 			Print_Output true "VPN client $VPN_NO did not stop within 20 seconds while restoring its prior state" "$ERR"
 			return 1
 		fi
-		VPNMGR_UPDATE_CONNECTION=verified_stopped
+		# A failed connection stays reported as failed; the client is now stopped.
+		if [ "$_uv_conn_failed" = true ]; then
+			VPNMGR_UPDATE_CONNECTION=failed
+		else
+			VPNMGR_UPDATE_CONNECTION=verified_stopped
+		fi
 	fi
 
 	[ "$VPNMGR_UPDATE_CONNECTION" != failed ] || return 1

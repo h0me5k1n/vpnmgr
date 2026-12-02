@@ -1176,7 +1176,11 @@ function PollApplyStatus(pending){
 			}
 			else if(ApplyResponseValid(data)){
 				LogApplyStatus(pending,'status',data);
+				// The 120-second limit covers a lack of progress, not total duration:
+				// a Save over several slots can run longer while still advancing.
+				var unitsBefore = pending.progressUnits || 0;
 				UpdateApplyProgress(pending,data);
+				if((pending.progressUnits || 0) > unitsBefore) pending.startedAt = new Date().getTime();
 				if(data.state == 'done' || data.state == 'failed' || data.state == 'superseded'){
 					FinishApplyResult(pending,data);
 					return;
