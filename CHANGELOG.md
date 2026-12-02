@@ -30,6 +30,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 - Reject incomplete WebUI settings, preserve unavailable configured providers and rebuild a fresh scalar payload for each Save.
 - Verify the selected install script and refresh dependencies from its recorded source revision. Retry failed repairs on the next open while keeping the CLI available.
 - Stage update scripts and dependency downloads in private directories using firmware tools. This also works on routers without `mktemp`. Keep the ordinary branch fallback when GitHub's API is unavailable.
+- Read and compare force-update downloads from disk so larger scripts can be installed on Merlin.
 
 ### Repository
 

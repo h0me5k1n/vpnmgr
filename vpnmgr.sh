@@ -513,15 +513,22 @@ Update_Version(){
 	fi
 	
 	if [ "$1" = "force" ]; then
-		_uv_script="$(/usr/sbin/curl -fsL --retry 3 "$SCRIPT_REPO/$SCRIPT_NAME.sh")" || return 1
-		serverver="$(printf '%s\n' "$_uv_script" | grep 'SCRIPT_VERSION=' | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')" || return 1
+		# Merlin's external printf cannot take a whole update script as one argument.
+		_uv_probe="$(Create_Temp_File /tmp/vpnmgr-source)" || return 1
+		if ! Download_File "$SCRIPT_REPO/$SCRIPT_NAME.sh" "$_uv_probe" ||
+			! serverver="$(grep 'SCRIPT_VERSION=' "$_uv_probe" | grep -m1 -oE 'v[0-9]{1,2}([.][0-9]{1,2})([.][0-9]{1,2})')"; then
+			Remove_Temp_File "$_uv_probe"
+			return 1
+		fi
 		Print_Output true "Downloading latest version ($serverver) of $SCRIPT_NAME" "$PASS"
-		Stage_Update_Script "$serverver" || return 1
-		if [ "$(cat "$_uv_file")" != "$_uv_script" ]; then
+		Stage_Update_Script "$serverver" || { Remove_Temp_File "$_uv_probe"; return 1; }
+		if ! cmp -s "$_uv_probe" "$_uv_file"; then
+			Remove_Temp_File "$_uv_probe"
 			Remove_Temp_File "$_uv_file"
 			Print_Output true "Update script changed during download; retry forceupdate" "$WARN"
 			return 1
 		fi
+		Remove_Temp_File "$_uv_probe"
 		Update_Addon_Files "$serverver" || { Remove_Temp_File "$_uv_file"; return 1; }
 		if mv -f "$_uv_file" "/jffs/scripts/$SCRIPT_NAME"; then
 			rmdir "${_uv_file%/*}"

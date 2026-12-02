@@ -27,6 +27,8 @@ cat > "$DIRECT_FIXTURES/prefix" <<'SCRIPT'
 BUILD_ID=A
 # Model the command set on Merlin 388.11, including after the script reexecs.
 mktemp(){ return 127; }
+# Merlin runs printf as a separate executable, so kernel argument limits apply.
+printf(){ /usr/bin/printf "$@"; }
 SCRIPT_NAME=vpnmgr; SCRIPT_VERSION=v1.0.0
 SCRIPT_REPOSITORY=fixture-owner/vpnmgr
 SCRIPT_BRANCH="${DIRECT_BRANCH:-topic/fixture}"
@@ -78,7 +80,14 @@ if'
    [ ! -f "$DIRECT_TEST_ROOT/fail-attribution" ] || _body='#!/bin/sh
 exit 0' ;;
   */"$SHA_C"/*) return 22 ;;
-  */vpnmgr.sh) _body="$(cat "$DIRECT_FIXTURES/${DIRECT_BRANCH_BODY:-A}")" ;;
+  */vpnmgr.sh)
+   _script="$DIRECT_FIXTURES/${DIRECT_BRANCH_BODY:-A}"
+   if [ -f "$DIRECT_TEST_ROOT/serve-a-once" ]; then
+    _script="$DIRECT_FIXTURES/A"
+    rm "$DIRECT_TEST_ROOT/serve-a-once"
+   fi
+   if [ -n "$_out" ]; then cp "$_script" "$_out"; else cat "$_script"; fi
+   return $? ;;
   */vpnmgr_www.js)
    [ ! -f "$DIRECT_TEST_ROOT/fail-js" ] || return 22
    _body="JavaScript from $_url" ;;
@@ -174,7 +183,18 @@ eq 'unpinned install did not loop' 1 "$(wc -l < "$DIRECT_TEST_ROOT/starts" | tr 
 : > "$DIRECT_TEST_ROOT/requests"
 "$DIRECT_TEST_ROOT/scripts/vpnmgr" postupdate
 [ ! -s "$DIRECT_TEST_ROOT/requests" ] || fail 'healthy unknown-source reentry looked up another revision'
+# Use a valid update larger than the host's limit for a single printf argument.
+cp "$DIRECT_FIXTURES/A" "$DIRECT_FIXTURES/large"
+awk 'BEGIN { for (i = 0; i < 16384; i++) printf "#%080d\n", i }' >> "$DIRECT_FIXTURES/large"
+export DIRECT_BRANCH_BODY=large
+touch "$DIRECT_TEST_ROOT/serve-a-once"
+if "$DIRECT_TEST_ROOT/scripts/vpnmgr" forceupdate; then fail 'force update accepted a script changed between downloads'; fi
+cmp -s "$DIRECT_TEST_ROOT/scripts/vpnmgr" "$DIRECT_FIXTURES/A" || fail 'rejected force update replaced installed script'
+if grep -Eq '/(www/|providers/|vpnmgr_www\.)' "$DIRECT_TEST_ROOT/requests"; then fail 'rejected force update fetched assets'; fi
+: > "$DIRECT_TEST_ROOT/requests"
 "$DIRECT_TEST_ROOT/scripts/vpnmgr" forceupdate
+cmp -s "$DIRECT_TEST_ROOT/scripts/vpnmgr" "$DIRECT_FIXTURES/large" || fail 'large force update was not installed intact'
+unset DIRECT_BRANCH_BODY
 eq 'fallback update preserved unknown provenance' 'fixture-owner/vpnmgr|main|unknown' "$(cat "$DIRECT_TEST_ROOT/addon/.install_revision")"
 eq 'fallback update/reentry one lookup' 1 "$(grep -c '^https://api.github.com/' "$DIRECT_TEST_ROOT/requests")"
 # Without a branch override, real CLI switching retains upstream branch semantics.
