@@ -105,7 +105,7 @@ SCRIPT
 cp "$DIRECT_FIXTURES/prefix" "$DIRECT_FIXTURES/A"
 sed -n '/^if \[ -z "\$1" \]; then/,/^fi$/p' "$ROOT/vpnmgr.sh" >> "$DIRECT_FIXTURES/A"
 printf 'case "$1" in\n' >> "$DIRECT_FIXTURES/A"
-for entry in install forceupdate postupdate develop stable; do
+for entry in install update forceupdate postupdate develop stable; do
  sed -n "/^[[:space:]]*${entry})/,/^[[:space:]]*;;/p" "$ROOT/vpnmgr.sh" >> "$DIRECT_FIXTURES/A"
 done
 printf 'esac\n' >> "$DIRECT_FIXTURES/A"
@@ -194,9 +194,15 @@ if grep -Eq '/(www/|providers/|vpnmgr_www\.)' "$DIRECT_TEST_ROOT/requests"; then
 : > "$DIRECT_TEST_ROOT/requests"
 "$DIRECT_TEST_ROOT/scripts/vpnmgr" forceupdate
 cmp -s "$DIRECT_TEST_ROOT/scripts/vpnmgr" "$DIRECT_FIXTURES/large" || fail 'large force update was not installed intact'
-unset DIRECT_BRANCH_BODY
 eq 'fallback update preserved unknown provenance' 'fixture-owner/vpnmgr|main|unknown' "$(cat "$DIRECT_TEST_ROOT/addon/.install_revision")"
 eq 'fallback update/reentry one lookup' 1 "$(grep -c '^https://api.github.com/' "$DIRECT_TEST_ROOT/requests")"
+# The normal check must handle large files both when current and when an update is available.
+"$DIRECT_TEST_ROOT/scripts/vpnmgr" update </dev/null
+grep -Fq 'var updatestatus = "None";' "$DIRECT_TEST_ROOT/web/detect_update.js" || fail 'current large script reported an update'
+printf '\n# Same-version hotfix\n' >> "$DIRECT_FIXTURES/large"
+printf 'y\n' | "$DIRECT_TEST_ROOT/scripts/vpnmgr" update
+cmp -s "$DIRECT_TEST_ROOT/scripts/vpnmgr" "$DIRECT_FIXTURES/large" || fail 'normal update did not install the large hotfix intact'
+unset DIRECT_BRANCH_BODY
 # Without a branch override, real CLI switching retains upstream branch semantics.
 export DIRECT_API_FAIL=no
 printf '%s' "$SHA_B" > "$DIRECT_TEST_ROOT/tip"
