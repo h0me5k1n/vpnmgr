@@ -51,7 +51,7 @@ VPNMgr detects the router's built-in `/usr/sbin/openvpn` version. Each client ha
 - `legacy`: NordVPN's original download URLs (tls-auth) and the legacy custom settings.
 - `modern`: NordVPN's `_2.6` URLs (UDP 53 or TCP 80, tls-crypt) and the modern custom settings. Needs OpenVPN 2.6 or later; otherwise VPNMgr warns and uses legacy.
 
-`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
+`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The same router stalled the same way after a firmware upgrade to OpenVPN 2.7.8, where `auto` does choose modern, so the cause appears to be the network path rather than the OpenVPN version. If streams or other long-lived connections through a client stop a few seconds or minutes after connecting, while short requests still work, set that client's profile family to `legacy`. A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
 
 Custom settings use separate shared, UDP and TCP lists for each family, with the selected client's provider, protocol, mute and debug settings. Legacy NordVPN keeps its MTU settings and UDP `mssfix`; modern profiles use OpenVPN's defaults for those options. `persist-key` is omitted on 2.7 and later. UDP-only options are excluded from TCP. `fast-io` is omitted because VPNMgr cannot establish that the router has no effective traffic shaping.
 
@@ -113,10 +113,12 @@ Each command is a one-off reinstall from that branch. The installed script still
 
 After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.4.1 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
 
-NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. On an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17, NordVPN UDP was validated with a live account on both profile families:
+NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. Those tests used short HTTPS requests, not long-lived streams. On an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17, NordVPN UDP was validated with a live account on both profile families:
 
 - **Legacy** (the `auto` choice below OpenVPN 2.7): bulk downloads of about 200 Mbit/s, downloads resumed after 5–20 s pauses, and long-lived HTTP streams all ran without stalling. Install, update, `develop`/`stable` switching, the profile family setting (CLI and WebUI) and WebUI Save also passed.
 - **Modern** (UDP 53, tls-crypt): connected, but long-lived HTTP streams stalled after their initial burst and the tunnel repeatedly went silent until `ping-restart` ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The cause is unconfirmed; it may depend on the network path rather than the router. This is why `auto` uses legacy below OpenVPN 2.7.
+
+After the same RT-AX88U was upgraded to Merlin 388.13 with built-in OpenVPN 2.7.8, VPNMgr kept working through the firmware upgrade and legacy still passed. Modern, now the `auto` choice, connected but stalled live streams again within a minute ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)).
 
 NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 

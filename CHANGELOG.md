@@ -16,7 +16,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 ### Added
 
 - Automatically select NordVPN legacy or modern profiles from the router's built-in OpenVPN version: modern from OpenVPN 2.7, legacy below it. Report unknown versions explicitly and use the legacy fallback.
-- Per-client OpenVPN profile family setting (`auto`, `legacy` or `modern`) in CLI Choice 9 and the WebUI. It is kept across scheduled refreshes. `modern` needs OpenVPN 2.6 or later; otherwise vpnmgr warns and uses legacy. (#70)
+- Per-client OpenVPN profile family setting (`auto`, `legacy` or `modern`) in CLI Choice 9 and the WebUI. It is kept across scheduled refreshes. `modern` needs OpenVPN 2.6 or later; otherwise vpnmgr warns and uses legacy. If long-lived connections stall soon after connecting on modern profiles, set the client to `legacy`. (#70)
 - Separate legacy/modern shared, UDP and TCP custom-settings lists using each client's current provider, transport and logging settings. Choice 7 accepts individual slots, ranges and mixed comma-separated selections.
 - Show backend runtime detection in WebUI Utilities and detailed apply/connection outcomes in the browser console. Reserve each Save before submitting its payload, retain edits on failures and allow continued checking of an unconfirmed request.
 
@@ -39,7 +39,7 @@ empty "## Unreleased" heading; the smoke test rejects one.
 
 ### Repository
 
-- Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN is `ACTIVE` following live-account end-to-end validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. NordVPN UDP was also validated on an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17: legacy profiles passed bulk, resume and long-lived stream tests, while modern profiles connected but stalled long-lived streams (#70). NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
+- Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN is `ACTIVE` following live-account end-to-end validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. NordVPN UDP was also validated on an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17: legacy profiles passed bulk, resume and long-lived stream tests, while modern profiles connected but stalled long-lived streams (#70). After the same router was upgraded to Merlin 388.13 with built-in OpenVPN 2.7.8, legacy still passed and modern stalled again. The GT-AX11000 tests used short HTTPS requests, not long-lived streams. NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 - Refresh contributor guidance for committed test commands and current WebUI behavior; mark the original bootstrap plan as historical.
 
 ## v3.4.1 (2026-10-25)
