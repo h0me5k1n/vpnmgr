@@ -36,7 +36,7 @@ If that doesn't work (script not yet on `$PATH`):
 
 | Provider | Status |
 |----------|--------|
-| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10; UDP on RT-AX88U / Merlin 388.11 / OpenVPN 2.6.17 and Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10 |
+| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10; UDP on RT-AX88U / Merlin 388.11 / OpenVPN 2.6.17 and Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10 (legacy profiles; modern stalls some long-lived streams there, [#70](https://github.com/h0me5k1n/vpnmgr/issues/70)) |
 | **Private Internet Access (PIA)** | API tested — needs verification on a live account |
 | **Surfshark** | API tested — needs verification on a live account |
 | **WeVPN** | Deprecated — WeVPN is no longer operational |
@@ -51,7 +51,7 @@ VPNMgr detects the router's built-in `/usr/sbin/openvpn` version. Each client ha
 - `legacy`: NordVPN's original download URLs (tls-auth) and the legacy custom settings.
 - `modern`: NordVPN's `_2.6` URLs (UDP 53 or TCP 80, tls-crypt) and the modern custom settings. Needs OpenVPN 2.6 or later; otherwise VPNMgr warns and uses legacy.
 
-`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The same router stalled the same way after a firmware upgrade to OpenVPN 2.7.8, where `auto` does choose modern. After a further upgrade to OpenVPN 2.7.10, modern ran long-lived connections without stopping on that router and on a second one. The cause is unknown: it may be the OpenVPN version, the servers used or the network path. If streams or other long-lived connections through a client stop a few seconds or minutes after connecting, while short requests still work, set that client's profile family to `legacy`. A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
+`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The same router stalled the same way after a firmware upgrade to OpenVPN 2.7.8, where `auto` does choose modern. On OpenVPN 2.7.10 it still stalled some live streams there, while others ran without stopping, and a second router ran a long download on modern without stalling. The cause is unknown; it may depend on the servers a connection goes to or the network path. If streams or other long-lived connections through a client stop a few seconds or minutes after connecting, while short requests still work, set that client's profile family to `legacy`. A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
 
 Custom settings use separate shared, UDP and TCP lists for each family, with the selected client's provider, protocol, mute and debug settings. Legacy NordVPN keeps its MTU settings and UDP `mssfix`; modern profiles use OpenVPN's defaults for those options. `persist-key` is omitted on 2.7 and later. UDP-only options are excluded from TCP. `fast-io` is omitted because VPNMgr cannot establish that the router has no effective traffic shaping.
 
@@ -120,7 +120,7 @@ NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Me
 
 After the same RT-AX88U was upgraded to Merlin 388.13 with built-in OpenVPN 2.7.8, VPNMgr kept working through the firmware upgrade and legacy still passed. Modern, now the `auto` choice, connected but stalled live streams again within a minute ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)).
 
-After a further upgrade to Merlin 388.13_2 with built-in OpenVPN 2.7.10, modern UDP no longer stalled. A 10-minute rate-limited HTTPS download completed, and a 10-minute live stream ran without stopping or reconnecting. Its longest pauses were longer than on legacy in the same test (up to 21 s against 9 s), so this router stays on `legacy`.
+After a further upgrade to Merlin 388.13_2 with built-in OpenVPN 2.7.10, results on modern UDP depended on the stream. A 10-minute rate-limited HTTPS download completed, and one 10-minute live stream ran without stopping, though with longer pauses than on legacy. Another live stream stalled four times in under two minutes, each time after 24–32 seconds of data, and played for 15 minutes without stalling on legacy. This router stays on `legacy`.
 
 NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 
