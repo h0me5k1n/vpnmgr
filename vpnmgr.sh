@@ -430,6 +430,27 @@ Record_Install_Source(){
 	fi
 }
 
+# Docs_Only_Since installed-identity: succeeds only when GitHub confirms that
+# no file a router installs changed between that installed revision and the
+# one just selected, so a docs-only commit isn't offered as a hotfix. The
+# installed script and files must share the identity, on the current
+# repository and branch, and the selected revision must be strictly ahead of
+# it. Any doubt (failed lookup, other branch, rewritten history) fails, so a
+# real update is never hidden. Keep the file list in step with the version
+# bump check in .github/workflows/ci.yml.
+Docs_Only_Since(){
+	[ "$(cat "$SCRIPT_FILES_SOURCE" 2>/dev/null)" = "$1" ] || return 1
+	[ "${1%|*}" = "$SCRIPT_REPOSITORY|$SCRIPT_BRANCH" ] || return 1
+	_dos_sha="${1##*|}"
+	printf '%s' "$_dos_sha" | grep -Eq '^[0-9a-f]{40}$' || return 1
+	_dos_json="$(/usr/sbin/curl -fsL --retry 3 \
+		"https://api.github.com/repos/$SCRIPT_REPOSITORY/compare/$_dos_sha...$SCRIPT_REVISION")" || return 1
+	printf '%s' "$_dos_json" | grep -Eq '"status": *"ahead"' || return 1
+	printf '%s' "$_dos_json" | grep -q '"files"' || return 1
+	! printf '%s\n' "$_dos_json" | grep -oE '"filename": *"[^"]*"' | sed -E 's/^"filename": *"//; s/"$//' |
+		grep -Eq '^(vpnmgr\.sh|vpnmgr_www\.(asp|js)|www/.+|providers/provider_.+\.sh)$'
+}
+
 Update_Check(){
 	Ensure_Update_Source || return 1
 	echo 'var updatestatus = "InProgress";' > "$SCRIPT_WEB_DIR/detect_update.js"
@@ -453,9 +474,11 @@ Update_Check(){
 			echo 'var updatestatus = "'"$serverver-hotfix"'";'  > "$SCRIPT_WEB_DIR/detect_update.js"
 		fi
 	fi
+	_uc_installed="$(cat "$SCRIPT_SOURCE_REVISION_FILE" 2>/dev/null || :)"
 	if [ "$doupdate" = "false" ] && [ -n "$SCRIPT_REVISION" ] &&
-		{ [ "$(cat "$SCRIPT_SOURCE_REVISION_FILE" 2>/dev/null)" != "$(Script_Source_Identity)" ] ||
-		  [ "$(cat "$SCRIPT_FILES_SOURCE" 2>/dev/null)" != "$(Script_Source_Identity)" ]; }; then
+		{ [ "$_uc_installed" != "$(Script_Source_Identity)" ] ||
+		  [ "$(cat "$SCRIPT_FILES_SOURCE" 2>/dev/null)" != "$(Script_Source_Identity)" ]; } &&
+		! Docs_Only_Since "$_uc_installed"; then
 		doupdate="source"
 		Set_Version_Custom_Settings server "$serverver-hotfix"
 		echo 'var updatestatus = "'"$serverver-hotfix"'";' > "$SCRIPT_WEB_DIR/detect_update.js"

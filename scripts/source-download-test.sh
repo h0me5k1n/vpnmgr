@@ -19,7 +19,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT HUP INT TERM
 mkdir -p "$TEST_DIR/addon/www" "$TEST_DIR/addon/providers" "$TEST_DIR/web" "$TEST_DIR/scripts"
 for fn in Create_Temp_Dir Create_Temp_File Remove_Temp_File \
 	Unpinned_Script_Repo Pin_Script_Repo Ensure_Update_Source Script_Source_Identity Load_Installed_Source \
-	Resolve_Installed_Source Select_Install_Source Bootstrap_Install \
+	Resolve_Installed_Source Select_Install_Source Bootstrap_Install Docs_Only_Since \
 	Record_Install_Source Download_File Download_Asset Update_File Install_Providers \
 	Update_Addon_Files Sync_Addon_Files Update_Check Stage_Update_Script Update_Version Create_Dirs Runtime_Init Create_Symlinks Menu_Install; do
 	sed -n "/^${fn}(){/,/^}/p" "$ROOT/vpnmgr.sh"
@@ -38,7 +38,7 @@ PASS=""; WARN=""; ERR=""; CRIT=""; BOLD=""; CLEARFORMAT=""
 SHA_A=0123456789abcdef0123456789abcdef01234567
 SHA_B=123456789abcdef0123456789abcdef012345678
 SHA_C=23456789abcdef0123456789abcdef0123456789
-FIXTURE_SHA="$SHA_A"; FIXTURE_API_FAIL=false; FIXTURE_FAIL=""
+FIXTURE_SHA="$SHA_A"; FIXTURE_API_FAIL=false; FIXTURE_FAIL=""; FIXTURE_COMPARE=""
 FIXTURE_SCRIPT='# h0me5k1n attribution
 SCRIPT_VERSION="v1.0.0"'
 REQUESTS="$TEST_DIR/requests"; : > "$REQUESTS"
@@ -57,6 +57,7 @@ fixture_curl(){
 	done
 	printf '%s\n' "$_fc_url" >> "$REQUESTS"
 	case "$_fc_url" in
+		https://api.github.com/*/compare/*) printf '%s' "$FIXTURE_COMPARE"; [ -n "$FIXTURE_COMPARE" ]; return $? ;;
 		https://api.github.com/*) printf '%s' "$FIXTURE_SHA"; [ "$FIXTURE_API_FAIL" = false ]; return $? ;;
 	esac
 	case "$_fc_url" in *"$FIXTURE_FAIL"*) [ -z "$FIXTURE_FAIL" ] || return 1 ;; esac
@@ -192,13 +193,52 @@ Script_Source_Identity > "$SCRIPT_FILES_SOURCE"
 : > "$REQUESTS"
 printf 'y\n' | ( Update_Version "" )
 eq 'normal update resolves new source in reexec' "$SHA_A|topic/fixture|$SHA_A" "$(cat "$VPNMGR_TEST_REEXEC_FILE")"
-eq 'one lookup in normal update' 1 "$(grep -c '^https://api.github.com/' "$REQUESTS")"
+eq 'one lookup in normal update' 1 "$(grep -c '^https://api.github.com/.*/commits/' "$REQUESTS")"
 if grep '^https://raw.githubusercontent.com/' "$REQUESTS" | grep -v "/$SHA_A/" >/dev/null; then fail 'normal update mixed revisions'; fi
 grep -q '/vpnmgr_www.js$' "$REQUESTS" || fail 'asset-only update skipped assets'
 unset VPNMGR_INSTALL_SHA VPNMGR_TEST_REEXEC_FILE VPNMGR_TEST_FUNCTIONS
 
 Pin_Script_Repo topic/fixture "$SHA_C"
 eq 'source-only update detected' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+
+# A newer commit on the installed branch that changes no router-installed file
+# is not offered as a hotfix. Router files, any other answer or any doubt are.
+cp "$SCRIPT_SOURCE_REVISION_FILE" "$TEST_DIR/revision.saved"; cp "$SCRIPT_FILES_SOURCE" "$TEST_DIR/files.saved"
+DOCS_ONLY='{"status": "ahead", "files": [{"filename": "README.md", "status": "modified"}, {"filename": "scripts/smoke-test.sh"}]}'
+ROUTER_FILE='{"status":"ahead","files":[{"filename":"README.md"},{"filename":"providers/provider_nordvpn.sh"}]}'
+(
+	Pin_Script_Repo topic/fixture "$SHA_A"; Record_Install_Source
+	Script_Source_Identity > "$SCRIPT_FILES_SOURCE"
+	Pin_Script_Repo topic/fixture "$SHA_C"
+	FIXTURE_COMPARE="$DOCS_ONLY"; : > "$REQUESTS"
+	eq 'docs-only commit is not a hotfix' 'false,v1.0.0,v1.0.0' "$(Update_Check)"
+	grep -q "^https://api.github.com/repos/fixture-owner/vpnmgr/compare/$SHA_A\.\.\.$SHA_C$" "$REQUESTS" || fail 'compare used wrong revisions'
+	FIXTURE_COMPARE="$ROUTER_FILE"
+	eq 'router file change is a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	for f in vpnmgr.sh vpnmgr_www.asp vpnmgr_www.js www/detect.js; do
+		FIXTURE_COMPARE="{\"status\": \"ahead\", \"files\": [{\"filename\": \"$f\"}]}"
+		eq "$f change is a hotfix" 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	done
+	FIXTURE_COMPARE='{"status": "diverged", "files": [{"filename": "README.md"}]}'
+	eq 'rewritten history is a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	FIXTURE_COMPARE='{"status": "ahead"}'
+	eq 'missing file list is a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	FIXTURE_COMPARE=""
+	eq 'failed compare is a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	FIXTURE_COMPARE="$DOCS_ONLY"
+	printf '%s|%s|%s\n' "$SCRIPT_REPOSITORY" "$SCRIPT_BRANCH" "$SHA_B" > "$SCRIPT_FILES_SOURCE"
+	eq 'incomplete assets are still repaired' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	Pin_Script_Repo topic/fixture "$SHA_A"; Record_Install_Source
+	Script_Source_Identity > "$SCRIPT_FILES_SOURCE"
+	SCRIPT_BRANCH_OVERRIDE=""; Pin_Script_Repo main "$SHA_C"
+	eq 'branch switch is still a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	printf '%s|%s|unknown\n' "$SCRIPT_REPOSITORY" "$SCRIPT_BRANCH" > "$SCRIPT_SOURCE_REVISION_FILE"
+	cp "$SCRIPT_SOURCE_REVISION_FILE" "$SCRIPT_FILES_SOURCE"
+	: > "$REQUESTS"
+	eq 'unknown installed revision is a hotfix' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
+	if grep -q '/compare/' "$REQUESTS"; then fail 'compared an unknown revision'; fi
+)
+cp "$TEST_DIR/revision.saved" "$SCRIPT_SOURCE_REVISION_FILE"; cp "$TEST_DIR/files.saved" "$SCRIPT_FILES_SOURCE"
 rm -f "$SCRIPT_SOURCE_REVISION_FILE"
 eq 'missing provenance triggers update' 'source,v1.0.0,v1.0.0' "$(Update_Check)"
 

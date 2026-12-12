@@ -48,6 +48,7 @@ jobs:
       - name: Require SCRIPT_VERSION bump when router-delivered files change
         run: |
           base_sha="${{ github.event.pull_request.base.sha }}"
+          # Keep this list in step with Docs_Only_Since in vpnmgr.sh.
           changed=$(git diff --name-only "$base_sha" HEAD | grep -E '^(vpnmgr\.sh|vpnmgr_www\.(asp|js)|www/.+|providers/provider_.+\.sh)$' || true)
 
           if [ -z "$changed" ]; then

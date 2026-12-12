@@ -11,6 +11,12 @@ there). At release it is renamed to the version and date. Never leave an
 empty "## Unreleased" heading; the smoke test rejects one.
 -->
 
+## Unreleased
+
+### Fixed
+
+- Don't offer a hotfix when the only new commits on the installed branch change files that routers don't install, such as documentation. Any change to a router file, a different branch, or a failed check still offers the update.
+
 ## v3.5.0 (2026-12-12)
 
 ### Added
