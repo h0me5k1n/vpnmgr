@@ -30,7 +30,7 @@
 
 ### Start of script variables ###
 readonly SCRIPT_NAME="vpnmgr"
-readonly SCRIPT_VERSION="v3.4.1"
+readonly SCRIPT_VERSION="v3.5.0"
 SCRIPT_BRANCH="main"
 SCRIPT_REPOSITORY="h0me5k1n/vpnmgr"
 SCRIPT_BRANCH_OVERRIDE=""

@@ -11,7 +11,7 @@ there). At release it is renamed to the version and date. Never leave an
 empty "## Unreleased" heading; the smoke test rejects one.
 -->
 
-## Unreleased
+## v3.5.0 (2026-12-12)
 
 ### Added
 
