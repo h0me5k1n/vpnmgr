@@ -11,6 +11,37 @@ there). At release it is renamed to the version and date. Never leave an
 empty "## Unreleased" heading; the smoke test rejects one.
 -->
 
+## v3.5.0 (2026-12-12)
+
+### Added
+
+- Automatically select NordVPN legacy or modern profiles from the router's built-in OpenVPN version: modern from OpenVPN 2.7, legacy below it. Report unknown versions explicitly and use the legacy fallback.
+- Per-client OpenVPN profile family setting (`auto`, `legacy` or `modern`) in CLI Choice 9 and the WebUI. It is kept across scheduled refreshes. `modern` needs OpenVPN 2.6 or later; otherwise vpnmgr warns and uses legacy. If long-lived connections stall soon after connecting on modern profiles, set the client to `legacy`. (#70)
+- Separate legacy/modern shared, UDP and TCP custom-settings lists using each client's current provider, transport and logging settings. Choice 7 accepts individual slots, ranges and mixed comma-separated selections.
+- Show backend runtime detection in WebUI Utilities and detailed apply/connection outcomes in the browser console. Reserve each Save before submitting its payload, retain edits on failures and allow continued checking of an unconfirmed request.
+
+### Fixed
+
+- Keep the WebUI runtime readout read-only, with automatic checks on page load and console-only manual diagnostics. Allow the backend a polling interval before the first runtime/apply result read, report missing results and still-ready reservations as informational pending notices, and log the final detection outcome.
+- Use Merlin's standard applying-settings overlay and reload after confirmed success, with clear failures and console diagnostics instead of a permanent Apply status panel. Preserve edits and firmware status polling when completion fails or remains unconfirmed.
+- Restore the managed VPN client list and current custom-setting states before Choice 7's batch-selection prompt.
+- Size the CLI banner to fit the version, router model and development source label, using padding compatible with the router's BusyBox awk and keeping its borders aligned for long branch names.
+- Recover a lost WebUI settings POST by expiring only its unused reservation, preserving edits and late/running request correlation without resubmitting settings. Report clients restored to stopped accurately and retain unavailable location IDs only for unchanged selections.
+- Preflight NordVPN CA and control-channel key material before updating active client state. Handle legacy `tls-auth` and modern `tls-crypt`, normalize CRLF profiles and preserve existing certificate verification. With vpnmgr custom settings off, warn rather than refuse the update when the user's custom options lack `remote-cert-tls server`.
+- Reject incomplete WebUI settings, preserve unavailable configured providers and rebuild a fresh scalar payload for each Save.
+- Verify the selected install script and refresh dependencies from its recorded source revision. Retry failed repairs on the next open while keeping the CLI available.
+- Stage update scripts and dependency downloads in private directories using firmware tools. This also works on routers without `mktemp`. Keep the ordinary branch fallback when GitHub's API is unavailable.
+- Read and compare force-update downloads from disk so larger scripts can be installed on Merlin.
+- Stop a client again after an update when it was stopped before and the new server never connected, instead of leaving it retrying. The update is still reported as failed. This was also the case in v3.4.1.
+- Replace the shared `custom_settings.txt` by writing a new copy and renaming it, so a WebUI Save can't leave the file cut short and lose other add-ons' settings.
+- Release a WebUI Save lock that never recorded an owner, so later Saves aren't refused as "in progress" until a reboot.
+- Keep waiting for a WebUI Save while it is still making progress; the 120-second limit now covers time without progress.
+
+### Repository
+
+- Add offline runtime, preset, profile and backend fixtures, BusyBox CI execution, WebUI contracts and isolated real-browser journeys. NordVPN is `ACTIVE` following live-account end-to-end validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. NordVPN UDP was also validated on an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17: legacy profiles passed bulk, resume and long-lived stream tests, while modern profiles connected but stalled long-lived streams (#70). After the same router was upgraded to Merlin 388.13 with built-in OpenVPN 2.7.8, legacy still passed and modern stalled again. After Merlin 388.13_2 with built-in OpenVPN 2.7.10, modern no longer stalled on either router: a 10-minute download passed on both, and a 10-minute live stream ran without stopping on the RT-AX88U, though with longer pauses than legacy. The cause of the earlier stalls is unknown. NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
+- Refresh contributor guidance for committed test commands and current WebUI behavior; mark the original bootstrap plan as historical.
+
 ## v3.4.1 (2026-10-25)
 
 ### Fixed

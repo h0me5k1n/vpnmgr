@@ -36,9 +36,28 @@ If that doesn't work (script not yet on `$PATH`):
 
 | Provider | Status |
 |----------|--------|
-| **NordVPN** | Active — maintained and tested |
-| **Private Internet Access (PIA)** | Untested — rewritten to use PIA JSON API; needs verification on a live account |
+| **NordVPN** | Active — TCP and UDP verified with a live account on GT-AX11000 / Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10; UDP on RT-AX88U / Merlin 388.11 / OpenVPN 2.6.17 and Merlin 388.13 / OpenVPN 2.7.8 and 2.7.10 |
+| **Private Internet Access (PIA)** | API tested — needs verification on a live account |
+| **Surfshark** | API tested — needs verification on a live account |
 | **WeVPN** | Deprecated — WeVPN is no longer operational |
+
+The provider file's `# Status:` header is authoritative. The WebUI lists only `ACTIVE` providers; automated checks and local fixtures do not establish live support.
+
+## OpenVPN profiles and custom settings
+
+VPNMgr detects the router's built-in `/usr/sbin/openvpn` version. Each client has a profile family setting (CLI Choice 9, or "OpenVPN profile family" in the WebUI):
+
+- `auto` (default): legacy profiles below OpenVPN 2.7 and modern profiles from 2.7. If detection fails, VPNMgr reports the unknown version and uses legacy.
+- `legacy`: NordVPN's original download URLs (tls-auth) and the legacy custom settings.
+- `modern`: NordVPN's `_2.6` URLs (UDP 53 or TCP 80, tls-crypt) and the modern custom settings. Needs OpenVPN 2.6 or later; otherwise VPNMgr warns and uses legacy.
+
+`auto` does not use modern profiles on OpenVPN 2.6, because on one 2.6.17 router they stalled long-lived connections ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The same router stalled the same way after a firmware upgrade to OpenVPN 2.7.8, where `auto` does choose modern. After a further upgrade to OpenVPN 2.7.10, modern ran long-lived connections without stopping on that router and on a second one. The cause is unknown: it may be the OpenVPN version, the servers used or the network path. If streams or other long-lived connections through a client stop a few seconds or minutes after connecting, while short requests still work, set that client's profile family to `legacy`. A change of family applies at the client's next update or reload. The WebUI displays the detected version and the automatic family; Save always uses a fresh backend detection.
+
+Custom settings use separate shared, UDP and TCP lists for each family, with the selected client's provider, protocol, mute and debug settings. Legacy NordVPN keeps its MTU settings and UDP `mssfix`; modern profiles use OpenVPN's defaults for those options. `persist-key` is omitted on 2.7 and later. UDP-only options are excluded from TCP. `fast-io` is omitted because VPNMgr cannot establish that the router has no effective traffic shaping.
+
+CLI Choice 7 accepts individual clients, ranges and comma-separated combinations, such as `1,3-5`. Disabling VPNMgr custom settings leaves the existing custom-options block in place. The existing removal of a stale `verify-x509-name` restriction during server changes still applies. There is no custom-options backup, restore or migration feature.
+
+WebUI Save reserves an apply request before submitting settings and shows separate results for all five clients. Saved settings, configuration apply and connection results are reported separately, including clients verified and then restored to stopped. A failed or unconfirmed apply preserves the form. **Continue checking** follows the same request and asks the backend to expire an unused reservation after its deadline, without resubmitting settings or cancelling running work. **Reload saved settings** explicitly reloads the page. Save stays disabled until complete settings and a valid runtime response have loaded. An unchanged saved location missing from the current catalogue retains its ID; choosing another provider, country or city does not reuse that old ID.
 
 ## Repository layout
 
@@ -78,8 +97,10 @@ vpnmgr/
 Replace `<branch>` with the branch name:
 
 ```sh
-/usr/sbin/curl --retry 3 "https://raw.githubusercontent.com/h0me5k1n/vpnmgr/<branch>/vpnmgr.sh" -o "/jffs/scripts/vpnmgr" && chmod 0755 /jffs/scripts/vpnmgr && /jffs/scripts/vpnmgr install
+/usr/sbin/curl -fsL --retry 3 "https://raw.githubusercontent.com/h0me5k1n/vpnmgr/<branch>/vpnmgr.sh" -o "/jffs/scripts/vpnmgr" && chmod 0755 /jffs/scripts/vpnmgr && /jffs/scripts/vpnmgr install
 ```
+
+The installer verifies its script and downloads its assets from the same revision. A build with a branch override follows that branch. An ordinary build defaults to `main`; use `vpnmgr develop` to install the upstream development revision. If GitHub's API is unavailable, an ordinary installation retains the branch fallback and records its revision as unknown. A later update can record an exact revision again. Asset repairs use the installed revision, download all dependencies before publishing them, and retry on the next open if a download fails. If the installed revision cannot be verified, the menu remains available and `vpnmgr forceupdate` can refresh the installation.
 
 To switch a running installation between the stable release and the `develop` (pre-release) branch:
 
@@ -90,7 +111,18 @@ vpnmgr develop   # reinstalls from develop
 
 Each command is a one-off reinstall from that branch. The installed script still checks `main` for updates, so run `vpnmgr develop` again to pick up later changes on `develop`.
 
-After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.4.1 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
+After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.5.0 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
+
+NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. Those tests used short HTTPS requests. After an upgrade to Merlin 388.13_2 with built-in OpenVPN 2.7.10, a 10-minute rate-limited HTTPS download ran without stalling on legacy TCP and on modern UDP 53 ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). On an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17, NordVPN UDP was validated with a live account on both profile families:
+
+- **Legacy** (the `auto` choice below OpenVPN 2.7): bulk downloads of about 200 Mbit/s, downloads resumed after 5–20 s pauses, and long-lived HTTP streams all ran without stalling. Install, update, `develop`/`stable` switching, the profile family setting (CLI and WebUI) and WebUI Save also passed.
+- **Modern** (UDP 53, tls-crypt): connected, but long-lived HTTP streams stalled after their initial burst and the tunnel repeatedly went silent until `ping-restart` ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). The cause is unconfirmed; it may depend on the network path rather than the router. This is why `auto` uses legacy below OpenVPN 2.7.
+
+After the same RT-AX88U was upgraded to Merlin 388.13 with built-in OpenVPN 2.7.8, VPNMgr kept working through the firmware upgrade and legacy still passed. Modern, now the `auto` choice, connected but stalled live streams again within a minute ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)).
+
+After a further upgrade to Merlin 388.13_2 with built-in OpenVPN 2.7.10, modern UDP no longer stalled. A 10-minute rate-limited HTTPS download completed, and a 10-minute live stream ran without stopping or reconnecting. Its longest pauses were longer than on legacy in the same test (up to 21 s against 9 s), so this router stays on `legacy`.
+
+NordVPN TCP on OpenVPN 2.6, native OpenVPN versions below 2.6, and other router models remain unverified.
 
 ### Testing a provider locally
 
@@ -98,17 +130,20 @@ Before deploying to a router, verify a provider's API integration works from you
 
 ```sh
 bash scripts/provider-test.sh nordvpn
+bash scripts/provider-test.sh nordvpn modern
 ```
 
-This exercises the live NordVPN API — country/city lookups, server recommendations, OVPN config download, and cert extraction — without touching any router state. `write_certs` is validated as a dry run: the CA and tls-auth blocks are extracted from the downloaded OVPN and verified, but nothing is written to the filesystem.
+These exercise the live NordVPN API — country/city lookups, server recommendations, OVPN config download, and cert extraction — without touching router state. The first command selects legacy profiles; the second selects modern profiles. Certificate handling is a dry run, including the profile's `tls-auth` or `tls-crypt` block.
 
 Providers marked `DEPRECATED` in their `# Status:` header skip network tests automatically.
 
 ### Automated API checks
 
-Provider APIs change without notice, so a scheduled workflow (`.github/workflows/api-check.yml`) checks them every day. It runs each provider file, unmodified, under busybox ash in an Alpine container — the same shell the router uses — and verifies that every endpoint still responds and still returns the fields the provider reads. Once a week, and on pull requests that touch a provider, it also builds an OpenVPN client config from the provider's output and attempts a login with fake credentials: being rejected at the login step proves the server address, port, protocol, CA certificate and TLS auth key are all correct.
+Provider APIs change without notice, so a scheduled workflow (`.github/workflows/api-check.yml`) checks them every day under BusyBox ash in an Alpine container. NordVPN checks cover both profile families and both transports by default (`--profile-family=legacy|modern|both` can select a family). Weekly and relevant PR checks also attempt a login with fake credentials. Reaching `AUTH_FAILED` checks the path through the control-channel exchange to login rejection; it does not verify a real login, negotiated data cipher, traffic or reconnect.
 
 When a check fails for an `ACTIVE` or `API_TESTED` provider, an issue labelled `api-check` is opened with the output, and closed automatically when the check passes again.
+
+Offline checks include `bash scripts/smoke-test.sh --offline` and `node scripts/webui-contract-test.js`. With an existing compatible Chrome and ChromeDriver, `node scripts/webui-browser-test.js` runs one isolated browser against loopback firmware fixtures. It uses the real ASP, JavaScript and jQuery, with no router access or package installation. Set `CHROME_BINARY` or `CHROMEDRIVER` if needed. Browser fixtures and CI are separate from live router acceptance.
 
 To run it yourself (requires Docker):
 
