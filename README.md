@@ -111,7 +111,7 @@ vpnmgr develop   # reinstalls from develop
 
 Each command is a one-off reinstall from that branch. The installed script still checks `main` for updates, so run `vpnmgr develop` again to pick up later changes on `develop`.
 
-After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.4.1 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
+After `vpnmgr develop`, the CLI header and the WebUI version show which commit is installed, e.g. `v3.5.0 (develop@9a18d5f)`. Every file in that install comes from that one commit. Installing from `main` again, with `vpnmgr stable` or a normal update, removes the label.
 
 NordVPN is `ACTIVE` following live-account validation on a GT-AX11000 running Merlin 388.13 with built-in OpenVPN 2.7.8. TCP/80 and UDP/53 connections, AES-256-GCM, tunnel-bound HTTPS traffic, native GUI/CLI reconnects, custom settings enabled and disabled, and stopped-client restoration passed. Those tests used short HTTPS requests. After an upgrade to Merlin 388.13_2 with built-in OpenVPN 2.7.10, a 10-minute rate-limited HTTPS download ran without stalling on legacy TCP and on modern UDP 53 ([#70](https://github.com/h0me5k1n/vpnmgr/issues/70)). On an RT-AX88U running Merlin 388.11 with built-in OpenVPN 2.6.17, NordVPN UDP was validated with a live account on both profile families:
 
